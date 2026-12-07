@@ -170,7 +170,7 @@ public class HealthProbe(
     {
         var sw = Stopwatch.StartNew();
 
-        // 运行时模型配置（后台 llm.* 覆盖）优先；无提供者（单测）回退部署配置
+        // 运行时模型配置（后台 llm.chat.* 覆盖）优先；无提供者（单测）回退部署配置
         LlmRuntimeSettings? runtime = null;
         if (llmSettings is not null)
         {
@@ -191,38 +191,44 @@ public class HealthProbe(
         }
         runtime ??= LlmRuntimeSettings.Empty;
 
-        var mode = string.IsNullOrWhiteSpace(runtime.Mode)
-            ? configuration["Llm:Mode"] ?? "Agnes"
-            : runtime.Mode;
-        var local = mode.Equals("Local", StringComparison.OrdinalIgnoreCase);
-        var agnes = mode.Equals("Agnes", StringComparison.OrdinalIgnoreCase);
+        string Val(string runtimeValue, string configKey, string fallback) =>
+            !string.IsNullOrWhiteSpace(runtimeValue) ? runtimeValue.Trim()
+            : configuration[configKey] is { Length: > 0 } c ? c : fallback;
 
-        string Or(string runtimeValue, string configKey, string fallback) =>
-            string.IsNullOrWhiteSpace(runtimeValue)
-                ? configuration[configKey] ?? fallback
-                : runtimeValue.Trim();
+        var chatMode = LlmModes.Normalize(
+            Val(runtime.ChatMode, "Llm:Chat:Mode", LlmModes.Online), LlmModes.Online);
+        var chatBase = Val(runtime.ChatBaseUrl, "Llm:Chat:BaseUrl", "https://open.bigmodel.cn/api/paas/v4");
+        var chatKey = configuration["Llm:Chat:ApiKey"] ?? "";
 
-        var baseUrl = local
-            ? Or(runtime.LocalBaseUrl, "Llm:Local:BaseUrl", "http://localhost:11434")
-            : agnes
-                ? Or(runtime.AgnesBaseUrl, "Llm:Agnes:BaseUrl", "https://apihub.agnes-ai.com/v1")
-                : Or(runtime.CloudBaseUrl, "Llm:Cloud:BaseUrl", "https://open.bigmodel.cn/api/paas/v4");
-        var apiKey = agnes
-            ? configuration["Llm:Agnes:ApiKey"] ?? ""
-            : configuration["Llm:Cloud:ApiKey"] ?? "";
-        var path = local ? "api/tags" : "models"; // Ollama 用原生 /api/tags， OpenAI 兼容端点用 /models
+        var embedMode = LlmModes.Normalize(
+            Val(runtime.EmbeddingMode, "Llm:Embedding:Mode", LlmModes.Local), LlmModes.Local);
+        var embedBase = Val(runtime.EmbeddingBaseUrl, "Llm:Embedding:BaseUrl", "http://localhost:11434/v1");
+        var embedKey = configuration["Llm:Embedding:ApiKey"] ?? "";
 
-        if (!local && string.IsNullOrWhiteSpace(apiKey))
-            return [new HealthComponent("llm", Degraded, 0, $"模式 {mode} 未配置 ApiKey，无法发起探活")];
+        // Chat 与 Embedding 各自探活，合并为一个 llm 分项（对外契约保持四项检查不变）
+        var chat = await ProbeAsync("对话", chatMode, chatBase, chatKey, ct);
+        var embed = await ProbeAsync("向量", embedMode, embedBase, embedKey, ct);
+
+        var status = chat.Status == Healthy && embed.Status == Healthy ? Healthy : Degraded;
+        var detail = $"对话: {chat.Detail}；向量: {embed.Detail}";
+        return [new HealthComponent("llm", status, (int)sw.ElapsedMilliseconds, detail)];
+    }
+
+    /// <summary>统一探活 OpenAI 兼容 /models；密钥只用于发请求，绝不写进 Detail。</summary>
+    private async Task<(string Status, string Detail)> ProbeAsync(
+        string label, string mode, string baseUrl, string apiKey, CancellationToken ct)
+    {
+        if (!LlmModes.IsLocal(mode) && string.IsNullOrWhiteSpace(apiKey))
+            return (Degraded, $"{label} 模式 {mode} 未配置 ApiKey");
 
         try
         {
             var client = httpFactory.CreateClient("health-llm");
-            var baseUri = new Uri(baseUrl.TrimEnd('/') + "/");
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, path));
+            var baseUri = new Uri(OpenAiEndpoint.Normalize(baseUrl));
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, "models"));
             if (!string.IsNullOrWhiteSpace(apiKey))
                 request.Headers.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey.Trim());
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(3));
@@ -231,19 +237,18 @@ public class HealthProbe(
 
             // 只要不是网络错误 / 5xx，就说明端点可达；404 多为厂商不提供 /models，不算故障
             if (code >= 500)
-                return [new HealthComponent("llm", Degraded, (int)sw.ElapsedMilliseconds,
-                    $"端点返回 HTTP {code}（{mode}）")];
+                return (Degraded, $"{label} 端点返回 HTTP {code}（{mode}）");
             if (code is 401 or 403)
-                return [new HealthComponent("llm", Degraded, (int)sw.ElapsedMilliseconds,
-                    $"端点可达但凭据被拒绝（HTTP {code}，{mode}）")];
+                return (Degraded, $"{label} 凭据被拒绝（HTTP {code}，{mode}）");
 
-            return [new HealthComponent("llm", Healthy, (int)sw.ElapsedMilliseconds,
-                $"{mode} 端点可达（HTTP {code}）")];
+            return (Healthy, $"{label} 可达（HTTP {code}，{mode}）");
         }
         catch (Exception ex)
         {
+            logger.LogWarning(ex, "{Label} 端点探活失败", label);
             // 超时/网络不可达属于 degraded，不让编排器因此重启容器
-            return [Fail("llm", sw, ex, Degraded)];
+            var message = ex.Message.Length > 80 ? ex.Message[..80] : ex.Message;
+            return (Degraded, $"{label} 探活失败（{mode}）：{message}");
         }
     }
 

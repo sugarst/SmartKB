@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pgvector;
 using SmartKB.AI.Chunking;
+using SmartKB.AI.Configuration;
 using SmartKB.AI.Embedding;
 using SmartKB.AI.Parsing;
 using SmartKB.Domain.Entities;
@@ -123,8 +124,8 @@ public class DocumentIngestionService(
             doc.ErrorMessage = null;
             await db.SaveChangesAsync(ct);
 
-            logger.LogInformation("文档入库完成 {DocId}：{Chunks} 块（模式 {Mode}）",
-                doc.Id, seq, llmOptions.Value.Mode);
+            logger.LogInformation("文档入库完成 {DocId}：{Chunks} 块（嵌入模式 {Mode}）",
+                doc.Id, seq, llmOptions.Value.Embedding.Mode);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

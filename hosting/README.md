@@ -84,7 +84,7 @@ aspire publish --output-path artifacts/aspire
 aspire deploy --output-path artifacts/aspire
 ```
 
-也可以自行构建镜像，再填写生成目录 `.env` 中的 `API_IMAGE`、`WEB_IMAGE`、`POSTGRES_PASSWORD`、`JWT_SECRET`、`ADMIN_PASSWORD`、`LLM_MODE` 及所用模型参数：
+也可以自行构建镜像，再填写生成目录 `.env` 中的 `API_IMAGE`、`WEB_IMAGE`、`POSTGRES_PASSWORD`、`JWT_SECRET`、`ADMIN_PASSWORD`、`LLM_CHAT_MODE` / `LLM_EMBEDDING_MODE` 及所用模型参数：
 
 ```powershell
 docker build -f src/SmartKB.Api/Dockerfile -t smartkb-api:local .

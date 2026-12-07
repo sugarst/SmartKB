@@ -9,14 +9,16 @@
     <el-alert type="info" :closable="false" show-icon class="tip">
       保存后<strong>立即对新问答生效</strong>，无需重启或重新发版（各实例最多 10 秒缓存延迟）。
       数据库连接串与 LLM / Rerank 的 ApiKey <strong>只走环境变量</strong>，不在此处配置。
-      「模型」页签切换的是<strong>对话模型</strong>；Embedding 由部署配置决定（换 Embedding 模型需重建全部向量）。
+      「模型」页签切换的是<strong>对话模型</strong>（Local 本地 / Online 在线）；Embedding 由部署配置决定（换 Embedding 模型需重建全部向量）。
     </el-alert>
 
     <el-card shadow="never" class="section">
       <template #header>当前生效值（服务端返回）</template>
       <el-descriptions :column="descriptionColumns" size="small" border>
         <el-descriptions-item label="对话模型">{{ llmModel }}</el-descriptions-item>
-        <el-descriptions-item label="模型模式">{{ llmEffective?.mode || '部署配置' }}</el-descriptions-item>
+        <el-descriptions-item label="对话模式">{{ llmEffective?.chatMode || '部署配置' }}</el-descriptions-item>
+        <el-descriptions-item label="嵌入模式">{{ llmEffective?.embeddingMode || '部署配置' }}</el-descriptions-item>
+        <el-descriptions-item label="嵌入模型">{{ llmEffective?.embeddingModel || '-' }}</el-descriptions-item>
         <el-descriptions-item label="TopK">{{ effective?.topK ?? '-' }}</el-descriptions-item>
         <el-descriptions-item label="候选池">{{ effective?.candidateTopK ?? '-' }}</el-descriptions-item>
         <el-descriptions-item label="混合检索">{{ yn(effective?.hybridEnabled) }}</el-descriptions-item>
@@ -74,7 +76,8 @@
           </component>
         </component>
         <p v-if="g.key === 'llm'" class="model-hint">
-          切换模式后仅显示对应配置，已编辑内容会保留；点击“保存修改”后生效。
+          Local / Online 共用同一套端点与模型名配置；切换模式即改变客户端的鉴权行为，点击“保存修改”后生效。
+          Embedding 的本地/在线由部署配置决定，此处不可修改。
         </p>
       </el-tab-pane>
     </el-tabs>
@@ -105,10 +108,9 @@ const groups = [
 ]
 
 const enumOptions = {
-  'llm.mode': [
-    { label: 'Agnes AI（默认）', value: 'Agnes' },
-    { label: 'Cloud（智谱 API）', value: 'Cloud' },
-    { label: 'Local（Ollama 本地）', value: 'Local' }
+  'llm.chat.mode': [
+    { label: 'Local（本地 Ollama / Foundry）', value: 'Local' },
+    { label: 'Online（在线 OpenAI 兼容接口）', value: 'Online' }
   ],
   'rag.rerank_provider': [
     { label: 'Heuristic（零依赖，默认）', value: 'Heuristic' },
@@ -125,35 +127,15 @@ const activeGroup = ref('llm')
 const form = reactive({})
 const original = {}
 
-// 当前生效的对话模型（按模式取对应字段）
-const llmModel = computed(() => {
-  const l = llmEffective.value
-  if (!l) return '-'
-  const mode = (l.mode || '').toLowerCase()
-  if (mode === 'cloud') return l.cloudChatModel
-  if (mode === 'local') return l.localChatModel
-  return l.agnesChatModel
-})
+// 当前生效的对话模型（运行时配置已收敛为单一 Chat 块）
+const llmModel = computed(() => llmEffective.value?.chatModel || '-')
 
 const itemsOf = (group) => items.value.filter((i) => i.group === group)
-const modelGroups = {
-  agnes: { key: 'agnes', title: 'Agnes AI 配置', prefix: 'llm.agnes.' },
-  cloud: { key: 'cloud', title: '智谱 API 配置', prefix: 'llm.cloud.' },
-  local: { key: 'local', title: 'Ollama 本地配置', prefix: 'llm.local.' }
-}
-const selectedModelGroup = computed(() => {
-  const mode = String(form['llm.mode'] || llmEffective.value?.mode || 'Agnes').toLowerCase()
-  return modelGroups[mode] || modelGroups.agnes
-})
 
 function sectionsOf(group) {
   const groupItems = itemsOf(group)
   if (group !== 'llm') return [{ key: group, items: groupItems }]
-  const selected = selectedModelGroup.value
-  return [
-    { key: 'mode', items: groupItems.filter(item => item.key === 'llm.mode') },
-    { key: selected.key, title: selected.title, items: groupItems.filter(item => item.key.startsWith(selected.prefix)) }
-  ]
+  return [{ key: 'llm', title: '对话模型配置', items: groupItems }]
 }
 
 const yn = (v) => (v == null ? '-' : v ? '开启' : '关闭')

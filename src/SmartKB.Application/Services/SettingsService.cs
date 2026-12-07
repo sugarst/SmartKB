@@ -190,13 +190,9 @@ public class SettingsService(
             "rag.max_output_tokens" => s.MaxOutputTokens,
             "rag.history_messages" => s.HistoryMessages,
             "rag.query_rewrite_enabled" => s.QueryRewriteEnabled,
-            "llm.mode" => llm?.Mode,
-            "llm.agnes.base_url" => llm?.AgnesBaseUrl,
-            "llm.agnes.chat_model" => llm?.AgnesChatModel,
-            "llm.cloud.base_url" => llm?.CloudBaseUrl,
-            "llm.cloud.chat_model" => llm?.CloudChatModel,
-            "llm.local.base_url" => llm?.LocalBaseUrl,
-            "llm.local.chat_model" => llm?.LocalChatModel,
+            "llm.chat.mode" => llm?.ChatMode,
+            "llm.chat.base_url" => llm?.ChatBaseUrl,
+            "llm.chat.model" => llm?.ChatModel,
             _ => null
         };
         return JsonSerializer.SerializeToElement(value);
@@ -292,17 +288,17 @@ public class SettingsService(
                 throw new BusinessRuleException("系统提示词长度须在 1–8000 字符之间");
             case "rag.rerank_provider" when v.GetString() is not ("Heuristic" or "Api"):
                 throw new BusinessRuleException("重排实现仅支持 Heuristic 或 Api");
-            case "llm.mode" when v.GetString() is { } m &&
+            case "llm.chat.mode" when v.GetString() is { } m &&
                     !LlmDefaults.AllowedModes.Contains(m, StringComparer.OrdinalIgnoreCase):
-                throw new BusinessRuleException("模型模式仅支持 Agnes / Cloud / Local");
-            case "llm.agnes.base_url" or "llm.cloud.base_url" or "llm.local.base_url"
+                throw new BusinessRuleException("对话模式仅支持 Local / Online");
+            case "llm.chat.base_url"
                     when v.GetString() is not (['h', 't', 't', 'p', ':', '/', '/', ..])
                         and not (['h', 't', 't', 'p', 's', ':', '/', '/', ..]):
                 throw new BusinessRuleException($"{d.Label} 必须以 http:// 或 https:// 开头");
-            case "llm.agnes.base_url" or "llm.cloud.base_url" or "llm.local.base_url"
+            case "llm.chat.base_url"
                     when string.IsNullOrWhiteSpace(v.GetString()) || v.GetString()!.Length > 500:
                 throw new BusinessRuleException($"{d.Label} 长度须在 1–500 字符之间");
-            case "llm.agnes.chat_model" or "llm.cloud.chat_model" or "llm.local.chat_model"
+            case "llm.chat.model"
                     when v.GetString() is not { Length: > 0 and <= 200 }:
                 throw new BusinessRuleException($"{d.Label} 长度须在 1–200 字符之间");
             case "rag.top_k" when v.GetInt32() is < 1 or > 30:

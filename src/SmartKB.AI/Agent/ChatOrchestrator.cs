@@ -136,12 +136,8 @@ public class ChatOrchestrator(
         IToolApprovalGate? approvalGate = null,
         CancellationToken ct = default)
     {
-        var modelName = llmOptions.Mode switch
-        {
-            var m when m.Equals("Local", StringComparison.OrdinalIgnoreCase) => llmOptions.Local.ChatModel,
-            var m when m.Equals("Agnes", StringComparison.OrdinalIgnoreCase) => llmOptions.Agnes.ChatModel,
-            _ => llmOptions.Cloud.ChatModel
-        };
+        // 初始模型名取部署默认；StreamCoreAsync 启动后会用运行时配置覆盖（见 ResolveChatModel）
+        var modelName = llmOptions.Chat.ChatModel;
         var tracker = new InvocationTracker(modelName);
         return new OrchestrationStream(
             StreamCoreAsync(accessibleKbIds, caller, question, requestedKbIds, history,

@@ -55,13 +55,9 @@
 | 日志/监控 | Serilog（结构化 + TraceId）+ OpenTelemetry（OTLP 可选导出） |
 | 部署 | Docker Compose（db + api + web 三容器） |
 
-**LLM 三模式**（`Llm__Mode` 切换，不改代码；对话模型支持运行时切换，Embedding 由部署配置决定——换 Embedding 等于换向量空间，须重建全部向量）：
+**LLM 双模式**：Chat 与 Embedding 各自独立配置，模式只有 `Local`（本地 OpenAI 兼容服务，如 Ollama / Foundry Local）与 `Online`（在线 OpenAI 兼容接口，如智谱 / Agnes）。两块结构对称：`Mode` + `BaseUrl` + 模型名 + `ApiKey`；Local 的 Key 可留空，Online 必填。
 
-| 模式 | Chat 模型 | Embedding | 场景 |
-|---|---|---|---|
-| Agnes（默认） | agnes-3.0-flash（OpenAI 兼容） | 智谱 embedding-3 | 默认对话通道 |
-| Cloud | 智谱 glm-4.7 | 智谱 embedding-3 | 无 GPU、允许出网 |
-| Local | Ollama qwen3:14b | Ollama bge-m3 | 数据不出内网 |
+默认组合为 **Chat = Online（智谱 glm-4.7）+ Embedding = Local（Ollama bge-m3）**。对话模式支持后台运行时切换；Embedding 由部署配置决定——换 Embedding 等于换向量空间，须重建全部向量。
 
 ## 架构
 
@@ -123,9 +119,9 @@ aspire run
 ```bash
 cp deploy/.env.example .env
 # 编辑 .env：至少设置 POSTGRES_PASSWORD、JWT_SECRET_KEY(≥32字符)、
-#            ADMIN_INITIAL_PASSWORD，并按 LLM_MODE 设置密钥：
-# Agnes：LLM_AGNES_API_KEY（对话）和 LLM_API_KEY（智谱向量化）均需设置
-# Cloud：设置 LLM_API_KEY；Local：配置可访问的 Ollama 服务地址
+#            ADMIN_INITIAL_PASSWORD，并按 Chat / Embedding 的 Mode 设置：
+# Online：LLM_CHAT_API_KEY / LLM_EMBEDDING_API_KEY 必填
+# Local：填本地兼容端点（如 http://host.docker.internal:11434/v1），Key 可留空
 docker compose --env-file .env -f deploy/docker-compose.yaml config --quiet
 docker compose --env-file .env -f deploy/docker-compose.yaml up -d --build
 ```
@@ -165,7 +161,7 @@ pnpm -C web run dev
 # 打开 http://localhost:5173
 ```
 
-`http` 启动配置使用 `Development` 环境，本地数据库连接与管理员初始密码来自 `appsettings.Development.json`（空库管理员为 `admin` / `SmartKB@2026`）。仓库根目录 `.env` 由 Docker Compose 读取，`dotnet run` 不会自动加载；直接运行 API 时应使用 `Llm__Mode`、`Llm__Cloud__ApiKey`、`ConnectionStrings__Default` 等 .NET 配置环境变量。切换 Cloud 模式时设置 `Llm__Mode=Cloud` 与智谱密钥；Local 模式设置 `Llm__Mode=Local` 与可访问的 `Llm__Local__BaseUrl`。
+`http` 启动配置使用 `Development` 环境，本地数据库连接与管理员初始密码来自 `appsettings.Development.json`（空库管理员为 `admin` / `SmartKB@2026`）。仓库根目录 `.env` 由 Docker Compose 读取，`dotnet run` 不会自动加载；直接运行 API 时应使用 `Llm__Chat__Mode`、`Llm__Chat__ApiKey`、`ConnectionStrings__Default` 等 .NET 配置环境变量。在线对话设置 `Llm__Chat__Mode=Online` 与 `Llm__Chat__ApiKey`；本地对话设置 `Llm__Chat__Mode=Local` 与 `Llm__Chat__BaseUrl`。Embedding 对应 `Llm__Embedding__Mode` / `Llm__Embedding__BaseUrl` 等，与 Chat 完全解耦。
 
 前端生产构建验证：`pnpm -C web run build`，产物位于 `web/dist/`。
 
@@ -246,8 +242,8 @@ Key 绑定真实服务账号（权限完全按该账号计算，**切勿绑 admi
 | 数据库 | `POSTGRES_PASSWORD`（compose） | 连接串由 compose 组装；本地开发用 `ConnectionStrings__Default` |
 | JWT 密钥 | `JWT_SECRET_KEY`（Compose）/ `Jwt__SecretKey`（直接运行 API） | ≥32 字符；生产环境用环境变量注入 |
 | 管理员初始密码 | `ADMIN_INITIAL_PASSWORD`（Compose）/ `SmartKB__AdminInitialPassword`（直接运行 API） | 仅用于空库初始化，首次部署后必须修改 |
-| LLM 模式 | `LLM_MODE`（Compose）/ `Llm__Mode`（直接运行 API） | `Agnes`（默认）/ `Cloud` / `Local`；对话模型可在后台运行时切换 |
-| LLM Key | `LLM_AGNES_API_KEY` / `LLM_API_KEY`（Compose） | 直接运行 API 时使用 `Llm__Agnes__ApiKey` / `Llm__Cloud__ApiKey`；Agnes 模式两者均需设置 |
+| LLM Chat | `LLM_CHAT_MODE` / `LLM_CHAT_BASE_URL` / `LLM_CHAT_MODEL` / `LLM_CHAT_API_KEY`（Compose） | 直接运行 API 用 `Llm__Chat__*`；Mode=Local/Online；对话模型可在后台运行时切换（Key 仍只走环境变量） |
+| LLM Embedding | `LLM_EMBEDDING_MODE` / `LLM_EMBEDDING_BASE_URL` / `LLM_EMBEDDING_MODEL` / `LLM_EMBEDDING_DIMS`（Compose） | 直接运行 API 用 `Llm__Embedding__*`；Mode=Local/Online；由部署配置决定，换模型需重建向量 |
 | 外部 Rerank | `RERANK_API_KEY` 等 | 选填；未配置或失败自动降级启发式 |
 | 文件存储 | `SmartKB__FileStoragePath` | Docker 固定 `/app/storage`（`kbstorage` 卷） |
 | CORS 白名单 | `SmartKB__CorsAllowedOrigins__0`、`__1` 等 | 对应配置数组 `SmartKB:CorsAllowedOrigins`；生产默认不开放（Nginx 同源反代），开发允许 `http://localhost:5173`；Compose 需显式追加环境变量映射 |

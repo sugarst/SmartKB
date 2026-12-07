@@ -12,10 +12,16 @@ var jwtSecret = builder.AddParameter("jwt-secret",
     new GenerateParameterDefault { MinLength = 64, Special = false }, secret: true, persist: true);
 var adminPassword = builder.AddParameter("admin-password",
     new GenerateParameterDefault { MinLength = 24 }, secret: true, persist: true);
-var agnesKey = builder.AddParameter("agnes-api-key", secret: true).AsOptional();
-var cloudKey = builder.AddParameter("cloud-api-key", secret: true).AsOptional();
-var llmMode = builder.AddParameter("llm-mode", "Agnes", publishValueAsDefault: true);
-var ollamaUrl = builder.AddParameter("ollama-url", "http://localhost:11434", publishValueAsDefault: true);
+// Chat 与 Embedding 对称配置：Mode 只有 Local / Online；ApiKey 只走环境变量
+var chatMode = builder.AddParameter("chat-mode", "Online", publishValueAsDefault: true);
+var chatBaseUrl = builder.AddParameter("chat-base-url", "https://open.bigmodel.cn/api/paas/v4", publishValueAsDefault: true);
+var chatModel = builder.AddParameter("chat-model", "glm-4.7", publishValueAsDefault: true);
+var chatKey = builder.AddParameter("chat-api-key", secret: true).AsOptional();
+var embeddingMode = builder.AddParameter("embedding-mode", "Local", publishValueAsDefault: true);
+var embeddingBaseUrl = builder.AddParameter("embedding-base-url", "http://localhost:11434/v1", publishValueAsDefault: true);
+var embeddingModel = builder.AddParameter("embedding-model", "bge-m3", publishValueAsDefault: true);
+var embeddingDims = builder.AddParameter("embedding-dims", "1024", publishValueAsDefault: true);
+var embeddingKey = builder.AddParameter("embedding-api-key", secret: true).AsOptional();
 
 var postgres = builder.AddPostgres("postgres")
     .WithImage("pgvector/pgvector")
@@ -42,10 +48,15 @@ var api = builder.AddDotnetProject("api", Path.Combine(repositoryRoot, "src/Smar
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.ExecutionContext.IsRunMode ? "Development" : "Production")
     .WithEnvironment("Jwt__SecretKey", jwtSecret)
     .WithEnvironment("SmartKB__AdminInitialPassword", adminPassword)
-    .WithEnvironment("Llm__Mode", llmMode)
-    .WithEnvironment("Llm__Agnes__ApiKey", agnesKey)
-    .WithEnvironment("Llm__Cloud__ApiKey", cloudKey)
-    .WithEnvironment("Llm__Local__BaseUrl", ollamaUrl)
+    .WithEnvironment("Llm__Chat__Mode", chatMode)
+    .WithEnvironment("Llm__Chat__BaseUrl", chatBaseUrl)
+    .WithEnvironment("Llm__Chat__ChatModel", chatModel)
+    .WithEnvironment("Llm__Chat__ApiKey", chatKey)
+    .WithEnvironment("Llm__Embedding__Mode", embeddingMode)
+    .WithEnvironment("Llm__Embedding__BaseUrl", embeddingBaseUrl)
+    .WithEnvironment("Llm__Embedding__EmbeddingModel", embeddingModel)
+    .WithEnvironment("Llm__Embedding__EmbeddingDims", embeddingDims)
+    .WithEnvironment("Llm__Embedding__ApiKey", embeddingKey)
     .WithEnvironment("ServiceDefaults__ExposeHealthEndpoints", "true")
     .WithHttpHealthCheck("/health/ready")
     .WaitFor(database)
