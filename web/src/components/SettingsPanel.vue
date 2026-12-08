@@ -12,25 +12,95 @@
       对话与嵌入模型均在「模型」页签配置。已有向量时，嵌入配置先保存为待应用值，重建成功后统一切换；期间继续使用原模型。
     </el-alert>
 
-    <el-card shadow="never" class="section">
-      <template #header>当前生效值（服务端返回）</template>
-      <el-descriptions :column="descriptionColumns" size="small" border>
-        <el-descriptions-item label="对话模型">{{ llmModel }}</el-descriptions-item>
-        <el-descriptions-item label="对话模式">{{ llmEffective?.chatMode || '部署配置' }}</el-descriptions-item>
-        <el-descriptions-item label="嵌入模式">{{ llmEffective?.embeddingMode || '部署配置' }}</el-descriptions-item>
-        <el-descriptions-item label="嵌入模型">{{ llmEffective?.embeddingModel || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="向量维度">1024</el-descriptions-item>
-        <el-descriptions-item label="嵌入端点">{{ llmEffective?.embeddingBaseUrl || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="TopK">{{ effective?.topK ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="候选池">{{ effective?.candidateTopK ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="混合检索">{{ yn(effective?.hybridEnabled) }}</el-descriptions-item>
-        <el-descriptions-item label="元数据过滤">{{ yn(effective?.metadataFilterEnabled) }}</el-descriptions-item>
-        <el-descriptions-item label="重排">{{ yn(effective?.rerankEnabled) }}</el-descriptions-item>
-        <el-descriptions-item label="重排实现">{{ effective?.rerankProvider ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="温度">{{ effective?.temperature ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="最大输出">{{ effective?.maxOutputTokens ?? '-' }}</el-descriptions-item>
-      </el-descriptions>
-    </el-card>
+    <section class="runtime-overview" aria-labelledby="runtime-overview-title">
+      <h4 id="runtime-overview-title" class="overview-title">当前运行配置</h4>
+      <div class="runtime-models">
+        <el-card v-for="model in runtimeModels" :key="model.kind" shadow="never" class="runtime-model-card">
+          <template #header>
+            <div class="runtime-card-head">
+              <h5><el-icon><component :is="model.icon" /></el-icon>{{ model.title }}</h5>
+              <el-button link type="primary" size="small" :aria-label="`查看${model.title}配置`"
+                         @click="openModelConfig(model.kind)">查看配置<el-icon><ArrowRight /></el-icon></el-button>
+            </div>
+          </template>
+          <div class="runtime-model-name">
+            <strong>{{ model.name || '未配置' }}</strong>
+            <el-tag size="small" type="info" effect="plain">{{ modeLabel(model.mode) }}</el-tag>
+          </div>
+          <dl class="runtime-details">
+            <div>
+              <dt>服务地址</dt>
+              <dd class="runtime-endpoint">
+                <span>{{ model.baseUrl || '未配置' }}</span>
+                <el-button v-if="model.baseUrl" :icon="CopyDocument" text size="small"
+                           :aria-label="`复制${model.title}服务地址`" :title="`复制${model.title}服务地址`"
+                           @click="copyEndpoint(model.baseUrl)" />
+              </dd>
+            </div>
+            <div v-if="model.kind === 'embedding'">
+              <dt>向量维度</dt><dd><strong>{{ llmEffective?.embeddingDims ?? 1024 }}</strong> 维</dd>
+            </div>
+            <div>
+              <dt>API Key</dt>
+              <dd><el-tag size="small" :type="keyConfigured[model.kind] || isLocal(model.mode) ? 'info' : 'warning'" effect="plain">
+                {{ keyConfigured[model.kind] ? '已配置' : isLocal(model.mode) ? '未配置（本地可选）' : '未配置' }}
+              </el-tag></dd>
+            </div>
+          </dl>
+          <div v-if="model.kind === 'embedding' && pendingEmbedding" class="pending-model"
+               :class="{ 'pending-model--failed': rebuild?.status === 'failed' }">
+            <div class="pending-model-head">
+              <strong>待应用配置</strong>
+              <el-tag size="small" :type="rebuild?.status === 'failed' ? 'danger' : 'warning'">
+                {{ rebuildLabels[rebuild?.status] || '待重建' }}
+              </el-tag>
+            </div>
+            <div class="pending-model-name">{{ pendingEmbedding.model }} · {{ modeLabel(pendingEmbedding.mode) }}</div>
+            <div class="runtime-endpoint">
+              <span>{{ pendingEmbedding.baseUrl }}</span>
+              <el-button v-if="pendingEmbedding.baseUrl" :icon="CopyDocument" text size="small"
+                         aria-label="复制待应用嵌入模型服务地址" title="复制待应用嵌入模型服务地址"
+                         @click="copyEndpoint(pendingEmbedding.baseUrl)" />
+            </div>
+            <template v-if="['queued', 'running'].includes(rebuild?.status)">
+              <p class="rebuild-count">已完成 {{ rebuild.completed }} / {{ rebuild.total }} 块</p>
+              <el-progress :percentage="rebuildPercentage" :stroke-width="6" :show-text="false"
+                           aria-label="嵌入模型重建进度" />
+            </template>
+            <p v-if="rebuild?.error" class="pending-model-error">{{ rebuild.error }}</p>
+            <div class="pending-model-footer">
+              <span>重建完成前，继续使用上方生效配置。</span>
+              <el-button link type="primary" size="small" @click="openModelConfig('embedding')">查看重建详情</el-button>
+            </div>
+          </div>
+        </el-card>
+      </div>
+      <div class="runtime-parameters" aria-label="当前 RAG 参数">
+        <div class="runtime-parameter-group">
+          <h5>检索</h5>
+          <div class="runtime-parameter-values">
+            <span>TopK <strong>{{ effective?.topK ?? '-' }}</strong></span>
+            <span>候选池 <strong>{{ effective?.candidateTopK ?? '-' }}</strong></span>
+            <span>混合检索 <strong>{{ yn(effective?.hybridEnabled) }}</strong></span>
+            <span>元数据过滤 <strong>{{ yn(effective?.metadataFilterEnabled) }}</strong></span>
+          </div>
+        </div>
+        <div class="runtime-parameter-group">
+          <h5>重排</h5>
+          <div class="runtime-parameter-values">
+            <strong>{{ yn(effective?.rerankEnabled) }}</strong>
+            <span v-if="effective?.rerankEnabled">{{ effective.rerankProvider }}</span>
+          </div>
+        </div>
+        <div class="runtime-parameter-group">
+          <h5>生成</h5>
+          <div class="runtime-parameter-values">
+            <span>温度 <strong>{{ effective?.temperature ?? '-' }}</strong></span>
+            <span>最大输出 <strong>{{ effective?.maxOutputTokens ?? '-' }}</strong></span>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <el-tabs v-model="activeGroup">
       <el-tab-pane v-for="g in groups" :key="g.key" :label="g.label" :name="g.key">
@@ -41,6 +111,8 @@
           :shadow="section.title ? 'never' : undefined"
           :aria-label="section.title"
           :class="{ 'model-config-section': !!section.title }"
+          :data-model-section="section.title ? section.key : undefined"
+          :tabindex="section.title ? -1 : undefined"
         >
           <h4 v-if="section.title" class="model-group-title">{{ section.title }}</h4>
           <component
@@ -117,8 +189,8 @@
 </template>
 
 <script setup>
-import { Back, Check, Refresh, RefreshLeft } from '@element-plus/icons-vue'
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { ArrowRight, Back, ChatDotRound, Check, Connection, CopyDocument, Refresh, RefreshLeft } from '@element-plus/icons-vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 
@@ -159,9 +231,40 @@ const testing = ref('')
 const rebuilding = ref(false)
 const rebuildLabels = { pending: '待重建', queued: '已排队', running: '重建中', failed: '重建失败', completed: '已应用', cancelled: '已放弃' }
 let rebuildPoll
+let pollInFlight = false
 
-// 当前生效的对话模型（运行时配置已收敛为单一 Chat 块）
-const llmModel = computed(() => llmEffective.value?.chatModel || '-')
+// 概览只读服务端已激活的配置，不能跟随尚未保存的表单值变化。
+const runtimeModels = computed(() => [
+  { kind: 'chat', title: '对话模型', icon: ChatDotRound,
+    name: llmEffective.value?.chatModel, mode: llmEffective.value?.chatMode, baseUrl: llmEffective.value?.chatBaseUrl },
+  { kind: 'embedding', title: '嵌入模型（向量化）', icon: Connection,
+    name: llmEffective.value?.embeddingModel, mode: llmEffective.value?.embeddingMode, baseUrl: llmEffective.value?.embeddingBaseUrl }
+])
+
+const pendingEmbedding = computed(() => {
+  if (!['pending', 'queued', 'running', 'failed'].includes(rebuild.value?.status)) return null
+  const pending = Object.fromEntries(items.value.filter(i => i.source === 'pending').map(i => [i.key, i.value]))
+  if (!pending['llm.embedding.model']) return null
+  return { model: pending['llm.embedding.model'], mode: pending['llm.embedding.mode'], baseUrl: pending['llm.embedding.base_url'] }
+})
+const rebuildPercentage = computed(() => rebuild.value?.total > 0
+  ? Math.max(0, Math.min(100, Math.round(rebuild.value.completed / rebuild.value.total * 100))) : 0)
+const isLocal = mode => mode?.toLowerCase() === 'local'
+const modeLabel = mode => isLocal(mode) ? '本地 · Local' : mode?.toLowerCase() === 'online' ? '在线 · Online' : '模式未配置'
+
+async function copyEndpoint(value) {
+  try { await navigator.clipboard.writeText(value); ElMessage.success('服务地址已复制') }
+  catch { ElMessage.error('复制失败，请手动选择服务地址复制') }
+}
+
+async function openModelConfig(kind) {
+  activeGroup.value = 'llm'
+  await nextTick()
+  const section = settingsPanel.value?.querySelector(`[data-model-section="${kind}"]`)
+  if (!section) return
+  section.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  section.focus({ preventScroll: true })
+}
 
 const itemsOf = (group) => items.value.filter((i) => i.group === group)
 
@@ -182,22 +285,25 @@ const isDirty = (item) =>
 
 const dirtyCount = computed(() => items.value.filter(isDirty).length)
 
-async function load() {
-  loading.value = true
+async function load({ silent = false } = {}) {
+  if (!silent) loading.value = true
   try {
     const res = await api.settings.list()
-    items.value = res.items || []
     effective.value = res.effective || null
     llmEffective.value = res.llm || null
     rebuild.value = res.embeddingRebuild || null
     keyConfigured.chat = !!res.chatKeyConfigured
     keyConfigured.embedding = !!res.embeddingKeyConfigured
-    for (const item of items.value) {
-      form[item.key] = item.value
-      original[item.key] = item.value
+    // 轮询静默更新概览，不闪烁遮罩，也不覆盖请求期间用户刚开始编辑的表单。
+    if (!silent || dirtyCount.value === 0) {
+      items.value = res.items || []
+      for (const item of items.value) {
+        form[item.key] = item.value
+        original[item.key] = item.value
+      }
     }
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
@@ -281,24 +387,15 @@ async function cancelPending() {
 onMounted(async () => {
   await load()
   rebuildPoll = setInterval(async () => {
-    if (!['queued', 'running'].includes(rebuild.value?.status) || dirtyCount.value > 0 || saving.value) return
-    try { await load() } catch { /* 下次轮询重试 */ }
+    if (!['queued', 'running'].includes(rebuild.value?.status) || dirtyCount.value > 0 || saving.value || loading.value || pollInFlight) return
+    pollInFlight = true
+    try { await load({ silent: true }) } catch { /* 下次轮询重试 */ }
+    finally { pollInFlight = false }
   }, 3000)
 })
 
 const settingsPanel = ref(null)
-const descriptionColumns = ref(4)
-let panelResizeObserver
-
-onMounted(() => {
-  panelResizeObserver = new ResizeObserver(([entry]) => {
-    const width = entry.contentRect.width
-    descriptionColumns.value = width <= 560 ? 1 : width <= 1000 ? 2 : 4
-  })
-  panelResizeObserver.observe(settingsPanel.value)
-})
-
-onBeforeUnmount(() => { panelResizeObserver?.disconnect(); clearInterval(rebuildPoll) })
+onBeforeUnmount(() => clearInterval(rebuildPoll))
 </script>
 
 <style scoped>
@@ -306,7 +403,42 @@ onBeforeUnmount(() => { panelResizeObserver?.disconnect(); clearInterval(rebuild
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
 .panel-head h3 { margin: 0; flex: 1 1 220px; }
 .tip { margin-bottom: 14px; }
+.runtime-overview { margin-bottom: 20px; }
+.overview-title { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.runtime-models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.runtime-model-card { min-width: 0; }
+.runtime-model-card :deep(.el-card__header) { padding: 12px 16px; }
+.runtime-model-card :deep(.el-card__body) { padding: 16px; }
+.runtime-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.runtime-card-head h5 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
+.runtime-card-head h5 .el-icon { color: var(--el-color-primary); font-size: 18px; }
+.runtime-model-name { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.runtime-model-name > strong { font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+.runtime-details { display: grid; gap: 10px; margin: 0; font-size: 13px; }
+.runtime-details > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: 8px; }
+.runtime-details dt { color: var(--el-text-color-secondary); line-height: 24px; }
+.runtime-details dd { min-width: 0; margin: 0; line-height: 24px; }
+.runtime-details .el-tag--warning, .pending-model-head .el-tag { color: var(--el-text-color-regular); }
+.runtime-endpoint { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: 13px; }
+.runtime-endpoint > span { min-width: 0; overflow-wrap: anywhere; line-height: 24px; }
+.runtime-endpoint > .el-button { flex-shrink: 0; padding: 4px; }
+.pending-model { margin-top: 16px; padding: 12px; border: 1px solid var(--el-color-warning-light-7); border-radius: 4px; background: var(--el-color-warning-light-9); font-size: 13px; }
+.pending-model--failed { border-color: var(--el-color-danger-light-7); background: var(--el-color-danger-light-9); }
+.pending-model-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pending-model-name { margin-bottom: 4px; overflow-wrap: anywhere; }
+.pending-model-footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--el-text-color-regular); font-size: 12px; }
+.pending-model-error { margin: 8px 0; color: var(--el-color-danger-dark-2); line-height: 1.6; }
+.rebuild-count { margin: 8px 0; color: var(--el-text-color-regular); }
+.runtime-parameters { display: grid; grid-template-columns: 1.6fr 0.7fr 1fr; gap: 0; margin-top: 12px; padding: 14px 16px; background: var(--el-fill-color-blank); border: 1px solid var(--el-border-color-light); border-radius: 4px; }
+.runtime-parameter-group { min-width: 0; }
+.runtime-parameter-group + .runtime-parameter-group { border-left: 1px solid var(--el-border-color-lighter); margin-left: 16px; padding-left: 16px; }
+.runtime-parameter-group h5 { margin: 0 0 8px; font-size: 13px; color: var(--el-text-color-secondary); font-weight: 500; }
+.runtime-parameter-values { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; line-height: 22px; }
+.runtime-parameter-values > span { white-space: nowrap; }
+.runtime-parameter-values strong { font-weight: 600; }
 .model-config-section { min-width: 0; margin-bottom: 10px; }
+.model-config-section:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 3px; }
+.model-config-section { scroll-margin-top: 20px; }
 .model-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
 .model-group-title { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--el-border-color-lighter); color: var(--el-text-color-primary); font-size: 14px; font-weight: 600; }
 .model-config-section .item { margin-bottom: 0; }
@@ -323,9 +455,13 @@ onBeforeUnmount(() => { panelResizeObserver?.disconnect(); clearInterval(rebuild
 .desc { color: #909399; font-size: 12px; line-height: 20px; padding-top: 6px; flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .actions { margin: 16px 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .actions .el-button { margin-left: 0; }
-.section { min-width: 0; margin-bottom: 14px; }
-.section :deep(.el-descriptions__table) { table-layout: fixed; }
-.section :deep(.el-descriptions__cell) { overflow-wrap: anywhere; }
+@container (max-width: 900px) {
+  .runtime-models { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 650px) {
+  .runtime-parameters { grid-template-columns: minmax(0, 1fr); }
+  .runtime-parameter-group + .runtime-parameter-group { border-left: 0; border-top: 1px solid var(--el-border-color-lighter); margin: 12px 0 0; padding: 12px 0 0; }
+}
 @container (max-width: 480px) {
   .actions .el-button { flex: 1 1 100%; }
 }
