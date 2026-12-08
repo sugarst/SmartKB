@@ -160,6 +160,8 @@
               API Key：{{ keyConfigured[section.key] ? '已配置' : '未配置（本地服务可不配置）' }}
             </el-tag>
             <el-button :loading="modelTests[section.key].loading" :disabled="modelTests[section.key].loading"
+                       :icon="section.key === 'embedding' ? Connection : ChatDotRound"
+                       class="model-test-button" :class="`model-test-button--${section.key}`"
                        @click="testModel(section.key)">
               {{ section.key === 'embedding' ? '测试向量化' : '测试对话' }}
             </el-button>
@@ -491,6 +493,26 @@ onBeforeUnmount(() => clearInterval(rebuildPoll))
 .model-config-section:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 3px; }
 .model-config-section { scroll-margin-top: 20px; }
 .model-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
+.model-test-button.el-button {
+  --el-button-text-color: var(--model-test-color);
+  --el-button-bg-color: transparent;
+  --el-button-border-color: var(--model-test-border);
+  --el-button-hover-text-color: var(--model-test-hover-color);
+  --el-button-hover-bg-color: transparent;
+  --el-button-hover-border-color: var(--model-test-color);
+  --el-button-active-text-color: var(--model-test-hover-color);
+  --el-button-active-bg-color: transparent;
+  --el-button-active-border-color: var(--model-test-color);
+  --el-button-disabled-text-color: var(--model-test-color);
+  --el-button-disabled-bg-color: transparent;
+  --el-button-disabled-border-color: var(--model-test-border);
+  font-weight: 600;
+}
+.model-test-button--chat { --model-test-color: #1d4ed8; --model-test-hover-color: #1e40af; --model-test-border: #93c5fd; }
+.model-test-button--embedding { --model-test-color: #6d28d9; --model-test-hover-color: #5b21b6; --model-test-border: #c4b5fd; }
+.model-test-button :deep(.el-icon) { font-size: 16px; }
+.model-test-button:focus-visible { outline: 2px solid var(--model-test-color); outline-offset: 2px; }
+.model-test-button.is-loading::before { background-color: transparent; }
 .model-test-result { margin-top: 12px; }
 .model-test-details { margin: 6px 0 0; color: var(--el-text-color-regular); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .model-test-stale { margin: 6px 0 0; color: var(--el-color-warning-dark-2); font-size: 12px; line-height: 1.6; }
