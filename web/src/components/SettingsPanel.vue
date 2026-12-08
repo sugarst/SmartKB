@@ -25,7 +25,9 @@
           </template>
           <div class="runtime-model-name">
             <strong>{{ model.name || '未配置' }}</strong>
-            <el-tag size="small" type="info" effect="plain">{{ modeLabel(model.mode) }}</el-tag>
+            <el-tag size="small" type="info" effect="light" class="runtime-status-tag"
+                    :class="{ 'runtime-status-tag--online': model.mode?.toLowerCase() === 'online',
+                              'runtime-status-tag--local': isLocal(model.mode) }">{{ modeLabel(model.mode) }}</el-tag>
           </div>
           <dl class="runtime-details">
             <div>
@@ -42,7 +44,11 @@
             </div>
             <div>
               <dt>API Key</dt>
-              <dd><el-tag size="small" :type="keyConfigured[model.kind] || isLocal(model.mode) ? 'info' : 'warning'" effect="plain">
+              <dd><el-tag size="small" :type="keyConfigured[model.kind] ? 'success' : isLocal(model.mode) ? 'info' : 'warning'"
+                          effect="light" class="runtime-status-tag"
+                          :class="keyConfigured[model.kind] ? 'runtime-status-tag--configured'
+                            : isLocal(model.mode) ? 'runtime-status-tag--optional' : 'runtime-status-tag--missing'"
+                          title="此标签仅表示密钥配置状态，服务是否可用请执行对应的模型测试">
                 {{ keyConfigured[model.kind] ? '已配置' : isLocal(model.mode) ? '未配置（本地可选）' : '未配置' }}
               </el-tag></dd>
             </div>
@@ -450,11 +456,20 @@ onBeforeUnmount(() => clearInterval(rebuildPoll))
 .runtime-card-head h5 .el-icon { color: var(--el-color-primary); font-size: 18px; }
 .runtime-model-name { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .runtime-model-name > strong { font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+.runtime-status-tag { height: 24px; padding: 0 8px; font-weight: 600;
+  color: var(--runtime-tag-color, var(--el-text-color-regular));
+  background-color: var(--runtime-tag-bg, var(--el-fill-color-light));
+  border-color: var(--runtime-tag-border, var(--el-border-color)); }
+.runtime-status-tag--online { --runtime-tag-color: #1d4ed8; --runtime-tag-bg: #eff6ff; --runtime-tag-border: #bfdbfe; }
+.runtime-status-tag--local { --runtime-tag-color: #6d28d9; --runtime-tag-bg: #f5f3ff; --runtime-tag-border: #ddd6fe; }
+.runtime-status-tag--configured { --runtime-tag-color: #166534; --runtime-tag-bg: #f0fdf4; --runtime-tag-border: #bbf7d0; }
+.runtime-status-tag--optional { --runtime-tag-color: #475569; --runtime-tag-bg: #f1f5f9; --runtime-tag-border: #cbd5e1; }
+.runtime-status-tag--missing { --runtime-tag-color: #92400e; --runtime-tag-bg: #fffbeb; --runtime-tag-border: #fde68a; }
 .runtime-details { display: grid; gap: 10px; margin: 0; font-size: 13px; }
 .runtime-details > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: 8px; }
 .runtime-details dt { color: var(--el-text-color-secondary); line-height: 24px; }
 .runtime-details dd { min-width: 0; margin: 0; line-height: 24px; }
-.runtime-details .el-tag--warning, .pending-model-head .el-tag { color: var(--el-text-color-regular); }
+.pending-model-head .el-tag { color: var(--el-text-color-regular); }
 .runtime-endpoint { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: 13px; }
 .runtime-endpoint > span { min-width: 0; overflow-wrap: anywhere; line-height: 24px; }
 .runtime-endpoint > .el-button { flex-shrink: 0; padding: 4px; }
