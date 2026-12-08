@@ -107,7 +107,6 @@ public class OcrSidecarTests
             db, [new ShortTextParser(emptyParse)],
             new TextChunker(),
             new FixedEmbedding(),
-            Microsoft.Extensions.Options.Options.Create(new LlmOptions()),
             ocr, configuration, NullLogger<DocumentIngestionService>.Instance);
         return (db, ingest, ocr);
     }

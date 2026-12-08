@@ -132,15 +132,16 @@ public class LlmSwitchingTests
     }
 
     [Fact]
-    public void 覆盖应用_Embedding快照不可被后台覆盖()
+    public void 覆盖应用_嵌入配置可独立覆盖()
     {
         var defaults = LlmDefaults.FromOptions(Baseline());
         var s = LlmDefaults.Apply(defaults, O(
             ("llm.embedding.mode", "\"Online\""),
-            ("llm.embedding.model", "\"embedding-3\""))); // 未知键被 KnownKeys 过滤
+            ("llm.embedding.model", "\"embedding-3\"")));
 
-        Assert.Equal(LlmModes.Local, s.EmbeddingMode);
-        Assert.Equal("bge-m3", s.EmbeddingModel);
+        Assert.Equal(LlmModes.Online, s.EmbeddingMode);
+        Assert.Equal("embedding-3", s.EmbeddingModel);
+        Assert.Equal(defaults.ChatModel, s.ChatModel);
     }
 
     [Fact]
@@ -168,7 +169,7 @@ public class LlmSwitchingTests
     // ---------- 配置项元数据 ----------
 
     [Fact]
-    public void 描述符_键唯一_全在llm前缀内_仅对话三项可编辑()
+    public void 描述符_对话三项与嵌入四项_不包含密钥()
     {
         var keys = LlmDefaults.Descriptors.Select(d => d.Key).ToList();
 
@@ -177,7 +178,9 @@ public class LlmSwitchingTests
         Assert.Contains("llm.chat.mode", keys);
         Assert.Contains("llm.chat.base_url", keys);
         Assert.Contains("llm.chat.model", keys);
-        Assert.Equal(3, keys.Count);
+        Assert.Contains("llm.embedding.dims", keys);
+        Assert.DoesNotContain(keys, k => k.Contains("key"));
+        Assert.Equal(7, keys.Count);
     }
 
     // ---------- sys_settings 读写闭环 ----------

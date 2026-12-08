@@ -111,6 +111,7 @@ using (var scope = app.Services.CreateScope())
     var adminPwd = app.Configuration["SmartKB:AdminInitialPassword"]
         ?? throw new InvalidOperationException("缺少 SmartKB:AdminInitialPassword 配置");
     await scope.ServiceProvider.SeedAsync(adminPwd);
+    await scope.ServiceProvider.GetRequiredService<ModelConfigurationMigration>().RunAsync();
 }
 
 // ---------- 中间件 ----------

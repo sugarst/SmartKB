@@ -49,7 +49,7 @@ public static class DependencyInjection
 
         // Embedding：Llm:Embedding:Mode 决定 Local / Online，两者统一走 OpenAI 兼容 /embeddings。
         // 与对话模型完全解耦，允许「在线聊天 + 本地嵌入」等任意组合。
-        services.AddSingleton<IEmbeddingProvider, OpenAiEmbeddingProvider>();
+        services.AddSingleton<IEmbeddingProvider, ConfiguredEmbeddingProvider>();
 
         // 入库流水线：队列模式按 SmartKB:QueueMode 切换（Memory=单实例默认；Database=多实例安全）
         var queueMode = QueueModeOptions.Resolve(configuration["SmartKB:QueueMode"]);

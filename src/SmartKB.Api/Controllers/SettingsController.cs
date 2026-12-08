@@ -2,6 +2,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartKB.Application.Services;
+using SmartKB.Application.Dtos;
+using SmartKB.AI.Configuration;
+using SmartKB.AI.Chat;
+using SmartKB.AI.Embedding;
+using Microsoft.Extensions.AI;
 
 namespace SmartKB.Api.Controllers;
 
@@ -13,7 +18,8 @@ namespace SmartKB.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/settings")]
-public class SettingsController(ISettingsService settings) : ControllerBase
+public class SettingsController(ISettingsService settings, EmbeddingRebuildService rebuild,
+    IHttpClientFactory clients, LlmOptions baseline) : ControllerBase
 {
     private bool IsNotAdmin => !User.IsAdmin();
 
@@ -29,11 +35,67 @@ public class SettingsController(ISettingsService settings) : ControllerBase
     {
         if (IsNotAdmin) return Forbid();
         var effective = await settings.UpdateAsync(updates, ct);
-        return Ok(new { effective, message = "配置已保存，后续问答立即生效" });
+        return Ok(new { effective, message = "配置已保存；嵌入模型如需重建，请在模型页执行重建并应用" });
     }
 
     /// <summary>恢复默认（删除所有 rag.* 覆盖记录）</summary>
     [HttpPost("reset")]
     public async Task<IActionResult> Reset(CancellationToken ct)
         => IsNotAdmin ? Forbid() : Ok(await settings.ResetAsync(ct));
+
+    [HttpPost("models/rebuild")]
+    public async Task<IActionResult> Rebuild(CancellationToken ct)
+    {
+        if (IsNotAdmin) return Forbid();
+        await rebuild.QueueAsync(ct);
+        return Accepted(new { message = "重建已排队；完成前继续使用原嵌入模型" });
+    }
+
+    [HttpPost("models/cancel")]
+    public async Task<IActionResult> Cancel(CancellationToken ct)
+    {
+        if (IsNotAdmin) return Forbid();
+        await rebuild.CancelAsync(ct);
+        return Ok(new { message = "已放弃待应用的嵌入配置" });
+    }
+
+    [HttpPost("models/test")]
+    public async Task<IActionResult> Test(ModelTestRequest request, CancellationToken ct)
+    {
+        if (IsNotAdmin) return Forbid();
+        if (request.Kind is not ("chat" or "embedding"))
+            return BadRequest(new { message = "模型类型须为 chat 或 embedding" });
+        var prefix = $"llm.{request.Kind}.";
+        var values = new Dictionary<string, JsonElement>
+        {
+            [prefix + "mode"] = JsonSerializer.SerializeToElement(request.Mode),
+            [prefix + "base_url"] = JsonSerializer.SerializeToElement(request.BaseUrl),
+            [prefix + "model"] = JsonSerializer.SerializeToElement(request.Model)
+        };
+        if (request.Kind == "embedding") values[prefix + "dims"] = JsonSerializer.SerializeToElement(request.Dimensions);
+        foreach (var (key, value) in values) SettingsService.ValidateModelValue(key, value);
+        var options = LlmDefaults.Merge(baseline, LlmDefaults.Apply(LlmDefaults.FromOptions(baseline), values));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            if (request.Kind == "embedding")
+            {
+                var provider = new OpenAiEmbeddingProvider(clients, options);
+                await provider.EmbedBatchAsync(["SmartKB 模型连接测试"], timeout.Token);
+            }
+            else
+            {
+                using var client = ChatClientFactory.Create(options);
+                await client.GetResponseAsync([new ChatMessage(ChatRole.User, "Reply OK")],
+                    new ChatOptions { MaxOutputTokens = 8 }, timeout.Token);
+            }
+            return Ok(new { success = true, message = request.Kind == "embedding" ? "向量化测试成功，返回 1024 维向量" : "对话测试成功" });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            return Ok(new { success = false, message = "测试失败，请检查服务地址、模型、密钥及输出维度；配置未保存" });
+        }
+    }
 }

@@ -70,6 +70,8 @@ public class KnowledgeRetrievalService(
     {
         if (string.IsNullOrWhiteSpace(question)) return [];
         if (accessibleKbIds is { Count: 0 }) return [];
+        // 配置解析、查询向量和数据库向量读取必须处于同一代，跨实例切换也不能混用。
+        await using var modelLock = await EmbeddingModelLock.AcquireAsync(db, ct: ct);
 
         var settings = await settingsProvider.GetAsync(ct);
         var finalTopK = topK > 0 ? Math.Min(topK, 30) : Math.Min(settings.TopK, 30);

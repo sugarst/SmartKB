@@ -24,9 +24,28 @@ public class SmartKbDbContext(DbContextOptions<SmartKbDbContext> options) : DbCo
     public DbSet<KbDocumentGrant> DocumentGrants => Set<KbDocumentGrant>();
     public DbSet<SysAuditLog> AuditLogs => Set<SysAuditLog>();
     public DbSet<ToolApprovalLog> ApprovalLogs => Set<ToolApprovalLog>();
+    public DbSet<EmbeddingRebuildJob> EmbeddingRebuildJobs => Set<EmbeddingRebuildJob>();
+    public DbSet<EmbeddingRebuildVector> EmbeddingRebuildVectors => Set<EmbeddingRebuildVector>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<EmbeddingRebuildJob>(e =>
+        {
+            e.ToTable("sys_embedding_rebuild_jobs");
+            e.Property(x => x.Status).HasMaxLength(24);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => x.CreatedAt);
+        });
+        modelBuilder.Entity<EmbeddingRebuildVector>(e =>
+        {
+            e.ToTable("sys_embedding_rebuild_vectors");
+            e.HasKey(x => new { x.JobId, x.ChunkId });
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.HasOne<EmbeddingRebuildJob>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<KbChunk>().WithMany().HasForeignKey(x => x.ChunkId).OnDelete(DeleteBehavior.Cascade);
+            if (Database.IsRelational()) e.Property(x => x.Embedding).HasColumnType("vector(1024)");
+            else e.Ignore(x => x.Embedding);
+        });
         modelBuilder.Entity<User>(e =>
         {
             e.ToTable("sys_users");

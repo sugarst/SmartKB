@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Pgvector;
 using SmartKB.AI.Chunking;
 using SmartKB.AI.Configuration;
@@ -25,7 +24,6 @@ public class DocumentIngestionService(
     IEnumerable<IDocumentParser> parsers,
     TextChunker chunker,
     IEmbeddingProvider embedding,
-    IOptions<LlmOptions> llmOptions,
     Parsing.IOcrClient ocrClient,
     IConfiguration configuration,
     ILogger<DocumentIngestionService> logger) : IDocumentIngestionService
@@ -34,6 +32,8 @@ public class DocumentIngestionService(
 
     public async Task IngestAsync(long documentId, CancellationToken ct = default)
     {
+        await using var modelLock = await EmbeddingModelLock.AcquireAsync(db, ct: ct);
+        var embeddingSnapshot = await embedding.SnapshotAsync(ct);
         var doc = await db.Documents.Include(d => d.KnowledgeBase)
             .FirstOrDefaultAsync(d => d.Id == documentId, ct)
             ?? throw new InvalidOperationException($"文档不存在：{documentId}");
@@ -78,7 +78,7 @@ public class DocumentIngestionService(
             foreach (var batch in chunks.Chunk(EmbedBatchSize))
             {
                 ct.ThrowIfCancellationRequested();
-                var vectors = await embedding.EmbedBatchAsync(
+                var vectors = await embeddingSnapshot.EmbedBatchAsync(
                     batch.Select(b => b.Text).ToArray(), ct);
 
                 for (var i = 0; i < batch.Length; i++)
@@ -124,8 +124,7 @@ public class DocumentIngestionService(
             doc.ErrorMessage = null;
             await db.SaveChangesAsync(ct);
 
-            logger.LogInformation("文档入库完成 {DocId}：{Chunks} 块（嵌入模式 {Mode}）",
-                doc.Id, seq, llmOptions.Value.Embedding.Mode);
+            logger.LogInformation("文档入库完成 {DocId}：{Chunks} 块", doc.Id, seq);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

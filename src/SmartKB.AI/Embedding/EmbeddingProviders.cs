@@ -9,6 +9,8 @@ namespace SmartKB.AI.Embedding;
 /// <summary>Embedding 服务抽象：Local / Online 共用同一套 OpenAI 兼容实现</summary>
 public interface IEmbeddingProvider
 {
+    /// <summary>固定一次文档处理的配置；测试替身和静态提供者可直接复用自身。</summary>
+    Task<IEmbeddingProvider> SnapshotAsync(CancellationToken ct = default) => Task.FromResult(this);
     /// <summary>单批向量化（调用方控制批量大小，建议 ≤32）</summary>
     Task<float[][]> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default);
 }
@@ -29,13 +31,15 @@ public class OpenAiEmbeddingProvider(IHttpClientFactory factory, LlmOptions opti
     public async Task<float[][]> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
     {
         var o = options.Embedding;
+        if (o.EmbeddingDims != 1024)
+            throw new InvalidOperationException("向量维度固定为 1024");
         var online = !LlmModes.IsLocal(o.Mode);
 
         if (online && string.IsNullOrWhiteSpace(o.ApiKey))
             throw new InvalidOperationException(
                 "Llm:Embedding:ApiKey 未配置（应通过环境变量 Llm__Embedding__ApiKey 注入）");
 
-        var client = factory.CreateClient("llm-embedding");
+        using var client = factory.CreateClient("llm-embedding");
         client.BaseAddress = new Uri(OpenAiEndpoint.Normalize(o.BaseUrl));
         client.DefaultRequestHeaders.Authorization = string.IsNullOrWhiteSpace(o.ApiKey)
             ? null
@@ -69,6 +73,11 @@ public class OpenAiEmbeddingProvider(IHttpClientFactory factory, LlmOptions opti
             var data = payload.Data.OrderBy(d => d.Index).ToArray();
             if (data.Length != texts.Count)
                 throw new InvalidOperationException($"Embedding 返回数量不符：期望 {texts.Count}，实际 {data.Length}");
+            if (data.Select(d => d.Index).Distinct().Count() != texts.Count ||
+                data.Where((d, i) => d.Index != i).Any())
+                throw new InvalidOperationException("Embedding 返回的 index 不连续或重复");
+            if (data.Any(d => d.Embedding.Length != 1024 || d.Embedding.Any(v => !float.IsFinite(v))))
+                throw new InvalidOperationException("Embedding 返回向量必须为 1024 维有限数值");
 
             return data.Select(d => d.Embedding).ToArray();
         }

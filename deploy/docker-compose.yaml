@@ -31,7 +31,7 @@ services:
       Jwt__SecretKey: ${JWT_SECRET_KEY:?请在 .env 中设置 JWT_SECRET_KEY（≥32字符）}
       SmartKB__AdminInitialPassword: ${ADMIN_INITIAL_PASSWORD:?请在 .env 中设置 ADMIN_INITIAL_PASSWORD}
       SmartKB__FileStoragePath: /app/storage
-      # Chat 与 Embedding 各自独立：Mode 只有 Local / Online，其余字段结构完全一致
+      # 非密钥字段仅兼容旧环境首次导入；运行时统一由 RAG 配置页面管理
       Llm__Chat__Mode: ${LLM_CHAT_MODE:-Online}
       Llm__Chat__BaseUrl: ${LLM_CHAT_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
       Llm__Chat__ChatModel: ${LLM_CHAT_MODEL:-glm-4.7}
@@ -40,7 +40,7 @@ services:
       Llm__Embedding__BaseUrl: ${LLM_EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
       Llm__Embedding__EmbeddingModel: ${LLM_EMBEDDING_MODEL:-bge-m3}
       Llm__Embedding__EmbeddingDims: ${LLM_EMBEDDING_DIMS:-1024}
-      Llm__Embedding__ApiKey: ${LLM_EMBEDDING_API_KEY:-ollama}
+      Llm__Embedding__ApiKey: ${LLM_EMBEDDING_API_KEY:-}
       # 外部 Rerank 密钥：只允许环境变量注入，禁止写入 appsettings / 代码库
       RAG__Rerank__Api__ApiKey: ${RERANK_API_KEY:-}
       RAG__Rerank__Api__BaseUrl: ${RERANK_BASE_URL:-https://api.siliconflow.cn/v1}

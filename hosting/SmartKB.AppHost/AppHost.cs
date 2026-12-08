@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Configuration;
 using Aspire.Hosting.Docker.Resources.ServiceNodes;
+using System.Text.Json;
 
 var builder = DistributedApplication.CreateBuilder(args);
 var repositoryRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../.."));
@@ -12,16 +13,22 @@ var jwtSecret = builder.AddParameter("jwt-secret",
     new GenerateParameterDefault { MinLength = 64, Special = false }, secret: true, persist: true);
 var adminPassword = builder.AddParameter("admin-password",
     new GenerateParameterDefault { MinLength = 24 }, secret: true, persist: true);
-// Chat 与 Embedding 对称配置：Mode 只有 Local / Online；ApiKey 只走环境变量
-var chatMode = builder.AddParameter("chat-mode", "Online", publishValueAsDefault: true);
-var chatBaseUrl = builder.AddParameter("chat-base-url", "https://open.bigmodel.cn/api/paas/v4", publishValueAsDefault: true);
-var chatModel = builder.AddParameter("chat-model", "glm-4.7", publishValueAsDefault: true);
+// 非密钥模型参数统一由 RAG 配置页面管理，Aspire 只提供密钥。
 var chatKey = builder.AddParameter("chat-api-key", secret: true).AsOptional();
-var embeddingMode = builder.AddParameter("embedding-mode", "Local", publishValueAsDefault: true);
-var embeddingBaseUrl = builder.AddParameter("embedding-base-url", "http://localhost:11434/v1", publishValueAsDefault: true);
-var embeddingModel = builder.AddParameter("embedding-model", "bge-m3", publishValueAsDefault: true);
-var embeddingDims = builder.AddParameter("embedding-dims", "1024", publishValueAsDefault: true);
 var embeddingKey = builder.AddParameter("embedding-api-key", secret: true).AsOptional();
+
+// 兼容一次性升级：读取旧持久参数，但不再创建这些 Aspire 参数资源。
+var legacyModel = new Dictionary<string, object>();
+foreach (var (parameter, key) in new[]
+{
+    ("chat-mode", "llm.chat.mode"), ("chat-base-url", "llm.chat.base_url"), ("chat-model", "llm.chat.model"),
+    ("embedding-mode", "llm.embedding.mode"), ("embedding-base-url", "llm.embedding.base_url"),
+    ("embedding-model", "llm.embedding.model"), ("embedding-dims", "llm.embedding.dims")
+})
+{
+    if (builder.Configuration[$"Parameters:{parameter}"] is not { Length: > 0 } value) continue;
+    legacyModel[key] = key.EndsWith(".dims") ? int.Parse(value) : value;
+}
 
 var postgres = builder.AddPostgres("postgres")
     .WithImage("pgvector/pgvector")
@@ -48,19 +55,15 @@ var api = builder.AddDotnetProject("api", Path.Combine(repositoryRoot, "src/Smar
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.ExecutionContext.IsRunMode ? "Development" : "Production")
     .WithEnvironment("Jwt__SecretKey", jwtSecret)
     .WithEnvironment("SmartKB__AdminInitialPassword", adminPassword)
-    .WithEnvironment("Llm__Chat__Mode", chatMode)
-    .WithEnvironment("Llm__Chat__BaseUrl", chatBaseUrl)
-    .WithEnvironment("Llm__Chat__ChatModel", chatModel)
     .WithEnvironment("Llm__Chat__ApiKey", chatKey)
-    .WithEnvironment("Llm__Embedding__Mode", embeddingMode)
-    .WithEnvironment("Llm__Embedding__BaseUrl", embeddingBaseUrl)
-    .WithEnvironment("Llm__Embedding__EmbeddingModel", embeddingModel)
-    .WithEnvironment("Llm__Embedding__EmbeddingDims", embeddingDims)
     .WithEnvironment("Llm__Embedding__ApiKey", embeddingKey)
     .WithEnvironment("ServiceDefaults__ExposeHealthEndpoints", "true")
     .WithHttpHealthCheck("/health/ready")
     .WaitFor(database)
     .PublishAsDockerFile(container => container.WithDockerfile(repositoryRoot, "src/SmartKB.Api/Dockerfile"));
+
+if (legacyModel.Count > 0)
+    api.WithEnvironment("SmartKB__LegacyModelConfig", JsonSerializer.Serialize(legacyModel));
 
 if (ephemeral)
 {

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartKB.Domain.Entities;
+using Npgsql;
 
 namespace SmartKB.Infrastructure;
 
@@ -33,6 +34,14 @@ public static class DependencyInjection
         var db = scope.ServiceProvider.GetRequiredService<SmartKbDbContext>();
 
         await db.Database.MigrateAsync();
+        // 空库迁移刚创建 vector 扩展时，连接池可能仍缓存迁移前的类型列表。
+        // 在任何文档入库/重建使用 Pgvector 参数之前刷新类型元数据。
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.OpenConnectionAsync();
+            try { await ((NpgsqlConnection)db.Database.GetDbConnection()).ReloadTypesAsync(); }
+            finally { await db.Database.CloseConnectionAsync(); }
+        }
 
         if (!await db.Roles.AnyAsync())
         {

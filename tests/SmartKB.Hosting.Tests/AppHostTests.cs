@@ -24,6 +24,7 @@ public sealed class AppHostFixture : IAsyncLifetime
     private IDistributedApplicationTestingBuilder? builder;
     private readonly ConcurrentQueue<string> hostLogs = new();
     public DistributedApplication App { get; private set; } = null!;
+    public string? InitialEmbeddingModel { get; private set; }
 
     public async ValueTask InitializeAsync()
     {
@@ -35,8 +36,9 @@ public sealed class AppHostFixture : IAsyncLifetime
                 "--Parameters:jwt-secret=" + new string('x', 64),
                 "--Parameters:admin-password=" + AdminPassword,
                 "--Parameters:postgres-password=Hosting-Test-Only-Postgres-2026",
-                "--Parameters:llm-mode=Local",
-                "--Parameters:ollama-url=http://127.0.0.1:1"
+                "--Parameters:chat-mode=Local",
+                "--Parameters:chat-base-url=http://127.0.0.1:1",
+                "--Parameters:embedding-model=legacy-aspire-embedding"
             ],
             (_, settings) => settings.EnvironmentName = "Development", timeout.Token);
         builder.Services.AddLogging(logging => logging.AddProvider(new FailureLogProvider(hostLogs)));
@@ -46,6 +48,11 @@ public sealed class AppHostFixture : IAsyncLifetime
             await App.StartAsync(timeout.Token);
             await App.ResourceNotifications.WaitForResourceHealthyAsync("api", timeout.Token);
             await App.ResourceNotifications.WaitForResourceHealthyAsync("web", timeout.Token);
+            await using var connection = new Npgsql.NpgsqlConnection(await App.GetConnectionStringAsync("smartkb", timeout.Token));
+            await connection.OpenAsync(timeout.Token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT \"ValueJson\" FROM sys_settings WHERE \"Key\" = 'llm.embedding.model'";
+            InitialEmbeddingModel = JsonSerializer.Deserialize<string>((string)(await command.ExecuteScalarAsync(timeout.Token))!);
         }
         catch (Exception exception)
         {

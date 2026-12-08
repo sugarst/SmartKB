@@ -98,7 +98,11 @@ public record SettingItemDto(
     JsonElement Value, string Source, DateTime? UpdatedAt);
 
 public record SettingsResponse(
-    List<SettingItemDto> Items, RagSettings Effective, LlmRuntimeSettings Llm);
+    List<SettingItemDto> Items, RagSettings Effective, LlmRuntimeSettings Llm,
+    EmbeddingRebuildDto? EmbeddingRebuild = null, bool ChatKeyConfigured = false, bool EmbeddingKeyConfigured = false);
+
+public record EmbeddingRebuildDto(Guid Id, string Status, int Completed, int Total, string? Error);
+public record ModelTestRequest(string Kind, string Mode, string BaseUrl, string Model, int Dimensions = 1024);
 
 // ---------- 审计日志 ----------
 

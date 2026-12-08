@@ -70,13 +70,12 @@ public class EmbeddingLlmOptions
     public string BaseUrl { get; set; } = "http://localhost:11434/v1";
     public string EmbeddingModel { get; set; } = "bge-m3";
     public int EmbeddingDims { get; set; } = 1024;
-    public string ApiKey { get; set; } = "ollama";
+    public string ApiKey { get; set; } = string.Empty;
 }
 
 /// <summary>
 /// LLM 运行时配置（后台可改的部分）。
-/// 只有 Chat 三项可运行时覆盖；Embedding 字段是部署配置的只读快照，
-/// 不参与 sys_settings 覆盖——换 Embedding 等于换向量空间，必须走受控重建。
+/// Chat 和 Embedding 的非密钥参数来自配置中心；嵌入切换经过重建后才激活。
 /// ApiKey 永远只走环境变量，不进配置中心。
 /// </summary>
 public record LlmRuntimeSettings
@@ -86,7 +85,7 @@ public record LlmRuntimeSettings
     public string ChatBaseUrl { get; init; } = "";
     public string ChatModel { get; init; } = "";
 
-    /// <summary>Embedding 只读快照（来自部署配置，供后台展示当前生效值）</summary>
+    /// <summary>当前生效的嵌入配置，待重建值另行保存。</summary>
     public string EmbeddingMode { get; init; } = "";
     public string EmbeddingBaseUrl { get; init; } = "";
     public string EmbeddingModel { get; init; } = "";
@@ -99,7 +98,7 @@ public record LlmRuntimeSettings
     public static readonly LlmRuntimeSettings Empty = new();
 
     public bool IsEmpty =>
-        ChatMode.Length == 0 && ChatBaseUrl.Length == 0 && ChatModel.Length == 0;
+        ChatMode.Length == 0 && ChatBaseUrl.Length == 0 && ChatModel.Length == 0 && EmbeddingModel.Length == 0;
 }
 
 /// <summary>模型配置项元数据与合并逻辑（后台可编辑项、默认值、sys_settings 覆盖应用）</summary>
@@ -107,15 +106,19 @@ public static class LlmDefaults
 {
     public static readonly string[] AllowedModes = LlmModes.All;
 
-    /// <summary>后台可编辑的配置项元数据（前端据此渲染表单）；Embedding 不在此列</summary>
+    /// <summary>后台可编辑的非密钥参数。</summary>
     public static readonly IReadOnlyList<RagSettingDescriptor> Descriptors =
     [
         new("llm.chat.mode", "对话模式", "llm", "enum",
-            "Local=本地服务（Ollama / Foundry Local），Online=在线 OpenAI 兼容接口；Embedding 不随此切换"),
+            "Local=本地服务，Online=在线 OpenAI 兼容接口；与嵌入模型独立配置"),
         new("llm.chat.base_url", "对话端点", "llm", "string",
-            "OpenAI 兼容 BaseUrl，如 https://open.bigmodel.cn/api/paas/v4；留空沿用部署配置"),
+            "OpenAI 兼容 BaseUrl，如 https://open.bigmodel.cn/api/paas/v4"),
         new("llm.chat.model", "对话模型", "llm", "string",
-            "如 glm-4.7；留空沿用部署配置")
+            "如 glm-4.7"),
+        new("llm.embedding.mode", "嵌入模式", "llm", "enum", "Local / Online，与对话模式独立"),
+        new("llm.embedding.base_url", "嵌入端点", "llm", "string", "OpenAI 兼容地址，如 http://localhost:11434/v1"),
+        new("llm.embedding.model", "嵌入模型", "llm", "string", "如 bge-m3；已有向量时需要重建并应用"),
+        new("llm.embedding.dims", "向量维度", "llm", "int", "本轮固定为 1024，服务返回维度必须一致")
     ];
 
     /// <summary>静态配置作为默认基线（部署时的 appsettings / 环境变量）</summary>
@@ -131,8 +134,7 @@ public static class LlmDefaults
     };
 
     /// <summary>把 sys_settings 覆盖项应用到默认配置（纯函数，可单测）。
-    /// 非法模式静默回退默认，坏配置不拖垮问答（与 RAG 配置同一原则）。
-    /// Embedding 快照始终沿用部署配置，不受覆盖影响。</summary>
+    /// 非法模式静默回退默认，密钥不参与覆盖。</summary>
     public static LlmRuntimeSettings Apply(LlmRuntimeSettings defaults,
         IReadOnlyDictionary<string, JsonElement> overrides)
     {
@@ -152,16 +154,14 @@ public static class LlmDefaults
             ChatMode = mode,
             ChatBaseUrl = Pick("llm.chat.base_url", defaults.ChatBaseUrl),
             ChatModel = Pick("llm.chat.model", defaults.ChatModel),
-            // Embedding 快照不可被后台覆盖
-            EmbeddingMode = defaults.EmbeddingMode,
-            EmbeddingBaseUrl = defaults.EmbeddingBaseUrl,
-            EmbeddingModel = defaults.EmbeddingModel,
-            EmbeddingDims = defaults.EmbeddingDims
+            EmbeddingMode = LlmModes.Normalize(Pick("llm.embedding.mode", defaults.EmbeddingMode), defaults.EmbeddingMode),
+            EmbeddingBaseUrl = Pick("llm.embedding.base_url", defaults.EmbeddingBaseUrl),
+            EmbeddingModel = Pick("llm.embedding.model", defaults.EmbeddingModel),
+            EmbeddingDims = 1024
         };
     }
 
-    /// <summary>把运行时设置合并进静态 LlmOptions：仅 Chat 的模式 / 端点 / 模型名可覆盖，
-    /// ApiKey 与整个 Embedding 块只来自静态配置（环境变量）。结果交给各客户端工厂。</summary>
+    /// <summary>合并当前生效的模型配置，ApiKey 始终只来自部署注入。</summary>
     public static LlmOptions Merge(LlmOptions baseline, LlmRuntimeSettings s)
     {
         var chatMode = string.IsNullOrWhiteSpace(s.ChatMode)
@@ -179,10 +179,10 @@ public static class LlmDefaults
             },
             Embedding = new EmbeddingLlmOptions
             {
-                Mode = baseline.Embedding.Mode,
-                BaseUrl = baseline.Embedding.BaseUrl,
-                EmbeddingModel = baseline.Embedding.EmbeddingModel,
-                EmbeddingDims = baseline.Embedding.EmbeddingDims,
+                Mode = Or(s.EmbeddingMode, baseline.Embedding.Mode),
+                BaseUrl = Or(s.EmbeddingBaseUrl, baseline.Embedding.BaseUrl),
+                EmbeddingModel = Or(s.EmbeddingModel, baseline.Embedding.EmbeddingModel),
+                EmbeddingDims = 1024,
                 ApiKey = baseline.Embedding.ApiKey
             }
         };

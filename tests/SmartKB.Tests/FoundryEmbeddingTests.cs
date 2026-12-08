@@ -50,12 +50,15 @@ public class FoundryEmbeddingTests
         }
     };
 
-    private const string ValidResponse = """
-        {"data":[
-          {"index":1,"embedding":[0.4,0.5,0.6],"object":"embedding"},
-          {"index":0,"embedding":[0.1,0.2,0.3],"object":"embedding"}
-        ],"model":"qwen3-embedding","object":"list","usage":{"prompt_tokens":2,"total_tokens":2}}
-        """;
+    private static readonly string ValidResponse = JsonSerializer.Serialize(new
+    {
+        data = new[] { new { index = 1, embedding = Enumerable.Repeat(0.4f, 1024).ToArray() },
+                       new { index = 0, embedding = Enumerable.Repeat(0.1f, 1024).ToArray() } }
+    });
+    private static readonly string SingleResponse = JsonSerializer.Serialize(new
+    {
+        data = new[] { new { index = 0, embedding = Enumerable.Repeat(0.1f, 1024).ToArray() } }
+    });
 
     [Fact]
     public async Task 本地模式_走embeddings端点_按index归位_无需ApiKey()
@@ -78,7 +81,7 @@ public class FoundryEmbeddingTests
     [Fact]
     public async Task 本地模式_配置了ApiKey时作为Bearer发出()
     {
-        var handler = new RecordingHandler("""{"data":[{"index":0,"embedding":[0.1,0.2,0.3]}]}""");
+        var handler = new RecordingHandler(SingleResponse);
         var provider = new OpenAiEmbeddingProvider(
             new FakeFactory(new HttpClient(handler)), Options(apiKey: "local-placeholder"));
 
@@ -97,7 +100,7 @@ public class FoundryEmbeddingTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             missing.EmbedBatchAsync(["a"], TestContext.Current.CancellationToken));
 
-        var handler = new RecordingHandler("""{"data":[{"index":0,"embedding":[0.1]}]}""");
+        var handler = new RecordingHandler(SingleResponse);
         var provider = new OpenAiEmbeddingProvider(
             new FakeFactory(new HttpClient(handler)),
             Options(mode: LlmModes.Online, apiKey: "sk-cloud"));
@@ -110,7 +113,7 @@ public class FoundryEmbeddingTests
     [Fact]
     public async Task 裸地址自动补v1_兼容Ollama默认端口()
     {
-        var handler = new RecordingHandler("""{"data":[{"index":0,"embedding":[0.1]}]}""");
+        var handler = new RecordingHandler(SingleResponse);
         var options = Options();
         options.Embedding.BaseUrl = "http://localhost:11434";
         options.Embedding.EmbeddingModel = "bge-m3";

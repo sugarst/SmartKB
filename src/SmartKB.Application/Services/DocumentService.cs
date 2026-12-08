@@ -140,6 +140,7 @@ public class DocumentService(
 
     public async Task DeleteAsync(long kbId, long documentId)
     {
+        await using var modelLock = await EmbeddingModelLock.AcquireAsync(db, exclusive: true);
         await guard.AssertManageAsync(kbId);
 
         // 归属绑定：documentId 必须属于 kbId
