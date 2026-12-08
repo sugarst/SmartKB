@@ -153,9 +153,23 @@
             <el-tag :type="keyConfigured[section.key] ? 'success' : 'info'" size="small">
               API Key：{{ keyConfigured[section.key] ? '已配置' : '未配置（本地服务可不配置）' }}
             </el-tag>
-            <el-button :loading="testing === section.key" :disabled="!!testing" @click="testModel(section.key)">
+            <el-button :loading="modelTests[section.key].loading" :disabled="modelTests[section.key].loading"
+                       @click="testModel(section.key)">
               {{ section.key === 'embedding' ? '测试向量化' : '测试对话' }}
             </el-button>
+          </div>
+          <div v-if="g.key === 'llm' && modelTests[section.key].result" class="model-test-result" role="status" aria-live="polite">
+            <el-alert :title="modelTests[section.key].result.message"
+                      :type="modelTests[section.key].result.success ? 'success' : 'error'" :closable="false" show-icon />
+            <p class="model-test-details">
+              测试模型：{{ modelTests[section.key].snapshot.model }} ·
+              {{ modeLabel(modelTests[section.key].snapshot.mode) }} ·
+              耗时 {{ modelTests[section.key].result.elapsedMs }} ms ·
+              {{ fmtTime(modelTests[section.key].completedAt) }}
+            </p>
+            <p class="model-test-details">测试地址：{{ modelTests[section.key].snapshot.baseUrl }}</p>
+            <p v-if="isTestStale(section.key)" class="model-test-stale">当前参数已变更，此结果对应上一次测试，请重新测试。</p>
+            <p class="model-test-details">测试不会保存配置、切换生效模型或触发向量重建。</p>
           </div>
         </component>
         <el-alert v-if="g.key === 'llm' && rebuild" :type="rebuild.status === 'failed' ? 'error' : 'info'"
@@ -227,7 +241,10 @@ const form = reactive({})
 const original = {}
 const rebuild = ref(null)
 const keyConfigured = reactive({ chat: false, embedding: false })
-const testing = ref('')
+const modelTests = reactive({
+  chat: { loading: false, result: null, snapshot: null, completedAt: '' },
+  embedding: { loading: false, result: null, snapshot: null, completedAt: '' }
+})
 const rebuilding = ref(false)
 const rebuildLabels = { pending: '待重建', queued: '已排队', running: '重建中', failed: '重建失败', completed: '已应用', cancelled: '已放弃' }
 let rebuildPoll
@@ -358,15 +375,34 @@ async function reset() {
   }
 }
 
+function modelTestInput(kind) {
+  const prefix = `llm.${kind}.`
+  return { kind, mode: form[prefix + 'mode'], baseUrl: form[prefix + 'base_url'], model: form[prefix + 'model'],
+    ...(kind === 'embedding' ? { dimensions: 1024 } : {}) }
+}
+
+function isTestStale(kind) {
+  return modelTests[kind].snapshot && JSON.stringify(modelTests[kind].snapshot) !== JSON.stringify(modelTestInput(kind))
+}
+
 async function testModel(kind) {
-  testing.value = kind
+  const state = modelTests[kind]
+  if (state.loading) return
+  state.loading = true
+  state.result = null
+  state.snapshot = modelTestInput(kind)
+  const startedAt = performance.now()
   try {
-    const prefix = `llm.${kind}.`
-    const result = await api.settings.testModel({ kind, mode: form[prefix + 'mode'],
-      baseUrl: form[prefix + 'base_url'], model: form[prefix + 'model'], dimensions: 1024 })
-    ElMessage[result.success ? 'success' : 'error'](result.message)
-  } catch (e) { ElMessage.error(e.message) }
-  finally { testing.value = '' }
+    const result = await api.settings.testModel(state.snapshot)
+    state.result = { ...result, elapsedMs: result.elapsedMs ?? Math.round(performance.now() - startedAt) }
+  } catch (e) {
+    const label = kind === 'chat' ? '对话' : '嵌入'
+    state.result = { success: false, message: e.message.startsWith(`${label}测试失败`)
+      ? e.message : `${label}测试失败：${e.message}`, elapsedMs: Math.round(performance.now() - startedAt) }
+  } finally {
+    state.completedAt = new Date().toLocaleString('sv-SE')
+    state.loading = false
+  }
 }
 
 async function startRebuild() {
@@ -440,6 +476,9 @@ onBeforeUnmount(() => clearInterval(rebuildPoll))
 .model-config-section:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 3px; }
 .model-config-section { scroll-margin-top: 20px; }
 .model-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
+.model-test-result { margin-top: 12px; }
+.model-test-details { margin: 6px 0 0; color: var(--el-text-color-regular); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.model-test-stale { margin: 6px 0 0; color: var(--el-color-warning-dark-2); font-size: 12px; line-height: 1.6; }
 .model-group-title { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--el-border-color-lighter); color: var(--el-text-color-primary); font-size: 14px; font-weight: 600; }
 .model-config-section .item { margin-bottom: 0; }
 .model-config-section .item + .item { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--el-border-color-lighter); }

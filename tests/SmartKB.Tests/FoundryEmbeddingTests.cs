@@ -132,7 +132,7 @@ public class FoundryEmbeddingTests
         var provider = new OpenAiEmbeddingProvider(
             new FakeFactory(new HttpClient(handler)), Options());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<EmbeddingResponseException>(() =>
             provider.EmbedBatchAsync(["a", "b"], TestContext.Current.CancellationToken));
     }
 }

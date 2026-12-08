@@ -20,6 +20,8 @@ public sealed class HostingCollection : ICollectionFixture<AppHostFixture>;
 public sealed class AppHostFixture : IAsyncLifetime
 {
     public const string AdminPassword = "Hosting-Test-Only-Password-2026!";
+    public const string ChatApiKey = "Hosting-Test-Only-Chat-Key";
+    public const string EmbeddingApiKey = "Hosting-Test-Only-Embedding-Key";
     private readonly string storage = Path.Combine(Path.GetTempPath(), "smartkb-hosting-" + Guid.NewGuid().ToString("N"));
     private IDistributedApplicationTestingBuilder? builder;
     private readonly ConcurrentQueue<string> hostLogs = new();
@@ -35,6 +37,8 @@ public sealed class AppHostFixture : IAsyncLifetime
                 "--Hosting:StoragePath=" + storage,
                 "--Parameters:jwt-secret=" + new string('x', 64),
                 "--Parameters:admin-password=" + AdminPassword,
+                "--Parameters:chat-api-key=" + ChatApiKey,
+                "--Parameters:embedding-api-key=" + EmbeddingApiKey,
                 "--Parameters:postgres-password=Hosting-Test-Only-Postgres-2026",
                 "--Parameters:chat-mode=Local",
                 "--Parameters:chat-base-url=http://127.0.0.1:1",

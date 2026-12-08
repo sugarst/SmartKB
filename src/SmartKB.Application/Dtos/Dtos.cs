@@ -103,6 +103,7 @@ public record SettingsResponse(
 
 public record EmbeddingRebuildDto(Guid Id, string Status, int Completed, int Total, string? Error);
 public record ModelTestRequest(string Kind, string Mode, string BaseUrl, string Model, int Dimensions = 1024);
+public record ModelTestResultDto(string Kind, bool Success, string Code, string Message, long ElapsedMs);
 
 // ---------- 审计日志 ----------
 

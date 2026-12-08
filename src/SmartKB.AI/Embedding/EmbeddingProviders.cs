@@ -6,6 +6,12 @@ using SmartKB.AI.Configuration;
 
 namespace SmartKB.AI.Embedding;
 
+/// <summary>可分类的向量响应错误，不携带第三方响应正文或凭据。</summary>
+public sealed class EmbeddingResponseException(string code, string message) : InvalidOperationException(message)
+{
+    public string Code { get; } = code;
+}
+
 /// <summary>Embedding 服务抽象：Local / Online 共用同一套 OpenAI 兼容实现</summary>
 public interface IEmbeddingProvider
 {
@@ -66,18 +72,21 @@ public class OpenAiEmbeddingProvider(IHttpClientFactory factory, LlmOptions opti
             }
             resp.EnsureSuccessStatusCode();
 
-            var payload = await resp.Content.ReadFromJsonAsync<OpenAiEmbeddingResponse>(JsonOpts, ct)
-                ?? throw new InvalidOperationException("Embedding 响应为空");
+            var payload = await resp.Content.ReadFromJsonAsync<OpenAiEmbeddingResponse>(JsonOpts, ct);
+            if (payload?.Data is null || payload.Data.Any(d => d is null || d.Embedding is null))
+                throw new EmbeddingResponseException("invalid_response", "Embedding 响应为空或缺少向量数据");
 
             // 按 index 归位，保证与输入顺序一致（本地与在线服务的返回顺序都不保证稳定）
             var data = payload.Data.OrderBy(d => d.Index).ToArray();
             if (data.Length != texts.Count)
-                throw new InvalidOperationException($"Embedding 返回数量不符：期望 {texts.Count}，实际 {data.Length}");
+                throw new EmbeddingResponseException("invalid_response", $"Embedding 返回数量不符：期望 {texts.Count}，实际 {data.Length}");
             if (data.Select(d => d.Index).Distinct().Count() != texts.Count ||
                 data.Where((d, i) => d.Index != i).Any())
-                throw new InvalidOperationException("Embedding 返回的 index 不连续或重复");
-            if (data.Any(d => d.Embedding.Length != 1024 || d.Embedding.Any(v => !float.IsFinite(v))))
-                throw new InvalidOperationException("Embedding 返回向量必须为 1024 维有限数值");
+                throw new EmbeddingResponseException("invalid_response", "Embedding 返回的 index 不连续或重复");
+            if (data.Any(d => d.Embedding.Length != 1024))
+                throw new EmbeddingResponseException("dimension_mismatch", "Embedding 返回向量必须为 1024 维");
+            if (data.Any(d => d.Embedding.Any(v => !float.IsFinite(v))))
+                throw new EmbeddingResponseException("invalid_response", "Embedding 返回向量必须为有限数值");
 
             return data.Select(d => d.Embedding).ToArray();
         }
