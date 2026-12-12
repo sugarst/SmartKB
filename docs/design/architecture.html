@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartKB 架构图 | Archify</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f5f7fb;
+      --panel: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --border: #d8e2f0;
+    }
+    body[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #0b1220;
+      --panel: #121e33;
+      --text: #e8eef8;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      transition: background .25s ease, color .25s ease;
+    }
+    .app { max-width: 1920px; margin: 0 auto; padding: 22px 26px 30px; }
+    header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    h1 { font-size: 22px; margin: 0; letter-spacing: .3px; }
+    header p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+    .badge {
+      border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px;
+      font-size: 12px; color: var(--accent); background: var(--panel);
+    }
+    .toolbar {
+      display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+      margin: 18px 0 14px; padding: 12px; border: 1px solid var(--border);
+      border-radius: 12px; background: var(--panel);
+    }
+    .toolbar input, .toolbar select {
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--panel); color: var(--text); font-size: 13px; outline: none;
+    }
+    .toolbar input { width: 230px; }
+    .toolbar button {
+      padding: 8px 13px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: opacity .2s ease, transform .1s ease;
+    }
+    .toolbar button.secondary { background: transparent; color: var(--text); }
+    .toolbar button:hover { opacity: .86; }
+    .toolbar button:active { transform: translateY(1px); }
+    .toolbar .spacer { flex: 1; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+    .canvas-wrap {
+      border: 1px solid var(--border); border-radius: 14px; background: var(--panel);
+      padding: 10px; overflow: auto;
+    }
+    svg { width: 100%; height: auto; display: block; border-radius: 8px; }
+    aside {
+      border: 1px solid var(--border); border-radius: 14px; background: var(--panel);
+      padding: 18px; position: sticky; top: 18px;
+    }
+    aside h2 { font-size: 16px; margin: 0 0 4px; }
+    aside .kind { font-size: 12px; color: var(--accent); margin-bottom: 14px; }
+    aside p { font-size: 13px; line-height: 1.75; color: var(--text); margin: 0 0 16px; }
+    aside h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); }
+    aside ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+    aside li {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px;
+      line-height: 1.5; color: var(--text); background: var(--page);
+      border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; word-break: break-all;
+    }
+    footer { margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+    @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } aside { position: static; } }
+  </style>
+</head>
+<body data-theme="light">
+<div class="app">
+  <header>
+    <div>
+      <h1>SmartKB 企业知识库智能问答系统 · 架构总览</h1>
+      <p>基于实际代码生成：.NET 10 分层后端 + Vue 3 前端 + PostgreSQL/pgvector + Microsoft Agent Framework</p>
+    </div>
+    <span class="badge">Archify · 单文件交互架构图</span>
+  </header>
+
+  <div class="toolbar">
+    <input id="searchInput" type="text" placeholder="搜索节点，如 Orchestrator / 台账 / 网关" aria-label="搜索架构节点">
+    <select id="routeSelect" aria-label="选择链路">
+      <option value="">全部链路</option>
+      <option value="qa">问答主链路</option>
+      <option value="ingest">文档入库</option>
+      <option value="ledger">台账查询</option>
+      <option value="tools">工具调用与审批</option>
+      <option value="gateway">OpenAI 兼容网关</option>
+      <option value="config">运行时配置热更新</option>
+    </select>
+    <button id="traceBtn">追踪链路</button>
+    <button id="clearBtn" class="secondary">清除高亮</button>
+    <button id="themeBtn" class="secondary">切换主题</button>
+    <span class="spacer"></span>
+    <button id="pngBtn" class="secondary">导出 PNG</button>
+    <button id="svgBtn" class="secondary">导出 SVG</button>
+  </div>
+
+  <div class="layout">
+    <div class="canvas-wrap">
+      <svg id="diagram" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1160" role="img" aria-label="SmartKB 系统架构图"></svg>
+    </div>
+    <aside>
+      <h2 id="detailTitle">点击任意节点</h2>
+      <div class="kind" id="detailKind">节点详情</div>
+      <p id="detailDesc">图中包含客户端、API 宿主、Application、AI、基础设施与外部依赖五层；点击节点可查看职责与源码位置。使用上方工具栏搜索节点、追踪主链路、切换主题或导出图片。</p>
+      <h3>源码位置</h3>
+      <ul id="detailSources"><li>—</li></ul>
+    </aside>
+  </div>
+
+  <footer>
+    交互说明：搜索会高亮匹配节点及其直接链路；「追踪链路」按预设路径高亮节点与边；选中节点后右侧显示职责和源码文件。PNG/SVG 均为纯前端本地导出，不依赖外部 CDN。
+  </footer>
+</div>
+
+<script>
+const NODES = [
+  { id: 'client', x: 80, y: 140, w: 230, h: 80, label: 'Vue 3 前端', sub: 'Chat / Admin / Login', kind: '客户端', desc: 'Pinia 管理登录态与角色；Axios 聚合 /api 请求；SignalR 接收 token / citations / done / error 及工具审批请求。', sources: ['web/src/views/Chat.vue', 'web/src/views/Admin.vue', 'web/src/stores/auth.js', 'web/src/api/index.js'] },
+  { id: 'nginx', x: 360, y: 140, w: 200, h: 80, label: 'Nginx :80', sub: '反代 /api /hubs', kind: '接入边界', desc: '生产由 Nginx 托管前端静态资源并反向代理 /api 与 /hubs；/v1 网关与 /health 需额外补充反代配置。', sources: ['web/nginx.conf', 'deploy/docker-compose.yaml'] },
+  { id: 'jwt', x: 610, y: 140, w: 230, h: 80, label: 'JWT 认证', sub: 'Bearer / ?access_token', kind: '接入边界', desc: 'HTTP 使用 Bearer Token；SignalR 因 WebSocket 无自定义 Header，从 query string 读取 access_token。', sources: ['src/SmartKB.Api/Program.cs', 'src/SmartKB.Api/ClaimsExtensions.cs'] },
+  { id: 'gatewayEdge', x: 890, y: 140, w: 230, h: 80, label: 'OpenAI 网关入口', sub: '/v1 默认关闭', kind: '接入边界', desc: 'OpenAI 兼容端点，供既有 SDK / 业务系统零改造接入；需显式开启 Gateway__Enabled 并配置密钥与服务账号。', sources: ['src/SmartKB.Api/Controllers/GatewayController.cs', 'deploy/.env.example'] },
+  { id: 'health', x: 1170, y: 140, w: 280, h: 80, label: '分项健康检查', sub: '/health · DB/vector/存储/LLM', kind: '宿主能力', desc: '四级分项探活；unhealthy 返回 503，degraded 返回 200 避免 LLM 抖动误杀容器；10 秒结果缓存。', sources: ['src/SmartKB.Api/Health/HealthProbe.cs', 'src/SmartKB.Api/Health/ApiReadinessCheck.cs'] },
+
+  { id: 'controllers', x: 80, y: 330, w: 250, h: 80, label: 'Controllers ×11', sub: '角色粗筛 [Authorize]', kind: 'API 宿主', desc: '只做参数绑定、角色粗筛与结果封装；对象级权限下沉到 Application 服务的 KbAccessGuard。', sources: ['src/SmartKB.Api/Controllers/'] },
+  { id: 'hub', x: 380, y: 330, w: 250, h: 80, label: 'ChatHub SignalR', sub: 'Ask / Approve 流式推送', kind: 'API 宿主', desc: '解析权限范围、加载历史、创建会话，推送 session/token/citations/done/error，并在 finally 中落观测与未完成占位消息。', sources: ['src/SmartKB.Api/Hubs/ChatHub.cs'] },
+  { id: 'gateway', x: 680, y: 330, w: 260, h: 80, label: 'GatewayController', sub: 'chat/completions · SSE', kind: 'API 宿主', desc: '与 SignalR 共用同一套服务层；支持非流式与 SSE；Key 用 SHA256 + 定长比较，引用走 smartkb_citations 扩展字段。', sources: ['src/SmartKB.Api/Controllers/GatewayController.cs', 'src/SmartKB.Api/Gateway/GatewayAuthenticator.cs'] },
+  { id: 'auditfilter', x: 990, y: 330, w: 230, h: 80, label: 'AuditLogFilter', sub: '写操作元数据审计', kind: '宿主能力', desc: '全局 ActionFilter 自动记录 /api 写操作，只记元数据不读请求体；独立 DI scope 落库，审计失败不影响业务。', sources: ['src/SmartKB.Api/Filters/AuditLogFilter.cs'] },
+  { id: 'servicedefaults', x: 1270, y: 330, w: 230, h: 80, label: 'ServiceDefaults', sub: 'Serilog / OTel', kind: '宿主能力', desc: 'Aspire 宿主共享的日志、指标、链路、服务发现与健康检查配置，API 启动时通过 AddServiceDefaults 接入。', sources: ['hosting/SmartKB.ServiceDefaults/Extensions.cs', 'src/SmartKB.Api/Program.cs'] },
+
+  { id: 'apps', x: 80, y: 520, w: 300, h: 90, label: '业务服务 (Scoped)', sub: 'Auth/User/Role/KB/Doc/Chat', kind: 'Application', desc: '认证、知识库、文档、会话、审计、观测、工具管理等业务服务；原生 DI，跟随请求生命周期。', sources: ['src/SmartKB.Application/DependencyInjection.cs', 'src/SmartKB.Application/Services/'] },
+  { id: 'guard', x: 420, y: 520, w: 260, h: 90, label: 'KbAccessGuard', sub: '库级 + 文档级 ACL', kind: 'Application', desc: '三层授权的核心：管理员短路，其余按用户直授权 ∪ 角色授权判断 Manage/Read；documentId 与 kbId 强制绑定查询。', sources: ['src/SmartKB.Application/Services/KbAccessGuard.cs', 'src/SmartKB.Application/Services/DocumentService.cs'] },
+  { id: 'settings', x: 730, y: 520, w: 280, h: 90, label: '配置中心', sub: 'sys_settings + TTL 缓存', kind: 'Application', desc: 'appsettings 作为默认基线，后台写入 sys_settings 覆盖；同时实现 IRagSettingsProvider / ILlmSettingsProvider，密钥永不入配置中心。', sources: ['src/SmartKB.Application/Services/SettingsService.cs', 'src/SmartKB.Application/Services/SettingsCache.cs'] },
+  { id: 'currentuser', x: 1050, y: 520, w: 230, h: 90, label: 'ICurrentUser', sub: 'Application 定义 / Api 实现', kind: 'Application', desc: '接口定义在 Application 层，由 Api 层从 JWT Claims 实现，让业务服务能自己设防而非只依赖 Controller Attribute。', sources: ['src/SmartKB.Application/Common/ICurrentUser.cs', 'src/SmartKB.Api/CurrentUser.cs'] },
+  { id: 'auditobs', x: 1330, y: 520, w: 180, h: 90, label: '审计 / 观测', sub: 'Audit / AiUsage', kind: 'Application', desc: '操作审计与 AI 调用观测落库；审批决定在后台 scope 中写入，审计失败吞掉不影响业务。', sources: ['src/SmartKB.Application/Services/AuditService.cs', 'src/SmartKB.Application/Services/AiUsageService.cs'] },
+
+  { id: 'orchestrator', x: 80, y: 720, w: 280, h: 110, label: 'ChatOrchestrator', sub: 'MAF Agent 流式编排', kind: 'AI 层', desc: '追问改写 → 预检索注入 → 注入内置与配置化工具 → ChatClientAgent 流式生成；权限范围由调用方传入，AI 层不感知用户体系。', sources: ['src/SmartKB.AI/Agent/ChatOrchestrator.cs', 'src/SmartKB.AI/Agent/QueryRewriter.cs'] },
+  { id: 'retrieval', x: 400, y: 720, w: 260, h: 110, label: '混合检索 / RRF', sub: 'pgvector + tsvector', kind: 'AI 层', desc: '向量 HNSW 与全文/ILIKE 双路召回后 RRF 融合，可选重排并失败降级；元数据白名单与文档级授权都下推到 SQL。', sources: ['src/SmartKB.AI/Retrieval/KnowledgeRetrievalService.cs', 'src/SmartKB.AI/Retrieval/MetadataFiltering.cs'] },
+  { id: 'ledger', x: 700, y: 720, w: 220, h: 110, label: 'LedgerQueryService', sub: '白名单 + 参数化 SQL', kind: 'AI 层', desc: '台账查询不做 Text2SQL：字段白名单、固定操作符、值参数化；count/sum/avg/min/max 由数据库一次聚合算出。', sources: ['src/SmartKB.AI/Retrieval/LedgerQueryService.cs'] },
+  { id: 'ingestion', x: 960, y: 720, w: 270, h: 110, label: '文档入库流水线', sub: '解析/切分/向量/队列', kind: 'AI 层', desc: 'docx/pdf/xlsx/txt/md 解析，可选 OCR；600 字切分、1024 维向量批 32 入库；Memory/Database 双队列支持多实例。', sources: ['src/SmartKB.AI/Ingestion/DocumentIngestionService.cs', 'src/SmartKB.AI/Ingestion/DocumentProcessingHost.cs'] },
+  { id: 'tools', x: 1270, y: 720, w: 230, h: 110, label: '工具注册 / 执行', sub: 'host 固定 · 人工审批', kind: 'AI 层', desc: '后台登记 HTTP 工具即成为模型函数；参数只填 path/query 并断言 host 未变；密钥只走环境变量；需确认工具无审批门时拒绝执行。', sources: ['src/SmartKB.AI/Tools/AgentToolRegistry.cs', 'src/SmartKB.AI/Tools/HttpToolExecutor.cs', 'src/SmartKB.AI/Tools/ToolApproval.cs'] },
+
+  { id: 'dbcontext', x: 80, y: 940, w: 280, h: 100, label: 'SmartKbDbContext', sub: 'Npgsql + pgvector + 迁移', kind: '基础设施', desc: '业务表映射、HNSW 余弦索引、全文 GIN 索引与迁移；pgvector 列在非关系型 provider 下忽略以便单测。', sources: ['src/SmartKB.Infrastructure/SmartKbDbContext.cs', 'src/SmartKB.Infrastructure/Migrations/'] },
+  { id: 'pg', x: 400, y: 940, w: 240, h: 100, label: 'PostgreSQL 17', sub: '业务表 + vector(1024)', kind: '外部依赖', desc: 'pgvector:pg17 容器；启动自动迁移与种子；EmbeddingModelLock 用 advisory lock 协调跨实例读取与模型重建。', sources: ['hosting/SmartKB.AppHost/AppHost.cs', 'src/SmartKB.Infrastructure/EmbeddingModelLock.cs'] },
+  { id: 'llm', x: 680, y: 940, w: 280, h: 100, label: 'LLM Chat / Embedding', sub: 'Local / Online 双模式', kind: '外部依赖', desc: 'Chat 与 Embedding 各自独立配置模式、端点与模型名；SwitchableChatClient 按配置键缓存并热切换；维度固定 1024。', sources: ['src/SmartKB.AI/Chat/SwitchableChatClient.cs', 'src/SmartKB.AI/Configuration/LlmSettings.cs'] },
+  { id: 'external', x: 1000, y: 940, w: 260, h: 100, label: 'OCR / Rerank / LDAP', sub: '可选，失败降级', kind: '外部依赖', desc: '扫描件 PDF OCR sidecar、外部 rerank API、LDAP/AD 登录均为可选增强；失败不影响主流程。', sources: ['src/SmartKB.AI/Parsing/OcrSidecar.cs', 'src/SmartKB.AI/Retrieval/RerankProviders.cs', 'src/SmartKB.Api/Ldap/LdapDirectoryService.cs'] },
+  { id: 'httptools', x: 1300, y: 940, w: 210, h: 100, label: '内部 HTTP 工具', sub: 'host pinning', kind: '外部依赖', desc: '管理员登记的内部只读接口；禁止重定向、响应限长、失败降级为可读文本，工具范围与调用白名单在注入模型前过滤。', sources: ['src/SmartKB.AI/Tools/HttpToolExecutor.cs', 'src/SmartKB.AI/Tools/AgentToolDefinition.cs'] }
+];
+
+const EDGES = [
+  { id: 'e1', from: 'client', to: 'nginx', label: 'HTTP / WS' },
+  { id: 'e2', from: 'nginx', to: 'jwt', label: 'Bearer' },
+  { id: 'e3', from: 'jwt', to: 'controllers', label: '角色粗筛' },
+  { id: 'e4', from: 'jwt', to: 'hub', label: '?access_token' },
+  { id: 'e5', from: 'nginx', to: 'gatewayEdge', label: '/v1' },
+  { id: 'e6', from: 'gatewayEdge', to: 'gateway', label: 'API Key / JWT' },
+  { id: 'e7', from: 'controllers', to: 'apps', label: '调用服务' },
+  { id: 'e8', from: 'hub', to: 'apps', label: '会话/权限' },
+  { id: 'e9', from: 'apps', to: 'guard', label: '对象级授权' },
+  { id: 'e10', from: 'guard', to: 'dbcontext', label: 'ACL 查询' },
+  { id: 'e11', from: 'apps', to: 'dbcontext', label: '业务读写' },
+  { id: 'e12', from: 'settings', to: 'dbcontext', label: '读覆盖项' },
+  { id: 'e13', from: 'hub', to: 'orchestrator', label: 'AskStream' },
+  { id: 'e14', from: 'gateway', to: 'orchestrator', label: 'AskStream' },
+  { id: 'e15', from: 'orchestrator', to: 'retrieval', label: 'search_knowledge' },
+  { id: 'e16', from: 'orchestrator', to: 'ledger', label: 'query_ledger' },
+  { id: 'e17', from: 'orchestrator', to: 'tools', label: '注入工具' },
+  { id: 'e18', from: 'retrieval', to: 'dbcontext', label: '双路召回' },
+  { id: 'e19', from: 'ledger', to: 'dbcontext', label: '参数化 SQL' },
+  { id: 'e20', from: 'dbcontext', to: 'pg', label: 'Npgsql' },
+  { id: 'e21', from: 'orchestrator', to: 'llm', label: '流式生成' },
+  { id: 'e22', from: 'retrieval', to: 'llm', label: 'Embedding' },
+  { id: 'e23', from: 'apps', to: 'ingestion', label: 'IDocumentQueue' },
+  { id: 'e24', from: 'ingestion', to: 'dbcontext', label: '分块/台账入库' },
+  { id: 'e25', from: 'ingestion', to: 'llm', label: '批 32 向量化' },
+  { id: 'e26', from: 'tools', to: 'httptools', label: '固定 host' },
+  { id: 'e27', from: 'apps', to: 'external', label: 'LDAP 可选' },
+  { id: 'e28', from: 'auditfilter', to: 'dbcontext', label: '独立 scope' },
+  { id: 'e29', from: 'settings', to: 'orchestrator', label: '配置 Provider', dashed: true },
+  { id: 'e30', from: 'health', to: 'pg', label: '探活' },
+  { id: 'e31', from: 'health', to: 'llm', label: '连通性' },
+  { id: 'e32', from: 'apps', to: 'auditobs', label: '落库' },
+  { id: 'e33', from: 'retrieval', to: 'external', label: 'Rerank' },
+  { id: 'e34', from: 'ingestion', to: 'external', label: 'OCR' }
+];
+
+const GROUPS = [
+  { label: '客户端 / 接入边界', x: 50, y: 100, w: 1500, h: 150 },
+  { label: 'API 宿主与横切能力', x: 50, y: 290, w: 1500, h: 150 },
+  { label: 'Application 业务层', x: 50, y: 480, w: 1500, h: 170 },
+  { label: 'AI 能力层', x: 50, y: 680, w: 1500, h: 190 },
+  { label: '基础设施 / 外部系统', x: 50, y: 900, w: 1500, h: 180 }
+];
+
+const ROUTES = {
+  qa: {
+    label: '问答主链路',
+    edges: ['e1', 'e2', 'e4', 'e8', 'e13', 'e15', 'e18', 'e20', 'e21'],
+    nodes: ['client', 'nginx', 'jwt', 'hub', 'apps', 'orchestrator', 'retrieval', 'dbcontext', 'pg', 'llm']
+  },
+  ingest: {
+    label: '文档入库',
+    edges: ['e1', 'e2', 'e3', 'e7', 'e23', 'e25', 'e24', 'e20'],
+    nodes: ['client', 'nginx', 'jwt', 'controllers', 'apps', 'ingestion', 'llm', 'dbcontext', 'pg']
+  },
+  ledger: {
+    label: '台账查询',
+    edges: ['e13', 'e16', 'e19', 'e20'],
+    nodes: ['hub', 'orchestrator', 'ledger', 'dbcontext', 'pg']
+  },
+  tools: {
+    label: '工具调用与审批',
+    edges: ['e13', 'e17', 'e26', 'e4', 'e8'],
+    nodes: ['hub', 'jwt', 'orchestrator', 'tools', 'httptools', 'apps']
+  },
+  gateway: {
+    label: 'OpenAI 兼容网关',
+    edges: ['e1', 'e5', 'e6', 'e14', 'e15', 'e18', 'e20', 'e21'],
+    nodes: ['client', 'nginx', 'gatewayEdge', 'gateway', 'orchestrator', 'retrieval', 'dbcontext', 'pg', 'llm']
+  },
+  config: {
+    label: '运行时配置热更新',
+    edges: ['e12', 'e29', 'e15', 'e21'],
+    nodes: ['settings', 'orchestrator', 'retrieval', 'dbcontext', 'llm']
+  }
+};
+
+const PALETTES = {
+  light: {
+    bg: '#f5f7fb', card: '#ffffff', group: '#eaf1fb', text: '#0f172a', muted: '#64748b',
+    accent: '#2563eb', border: '#d8e2f0', edge: '#9aa8bd', hot: '#f59e0b', hotText: '#7c4a03'
+  },
+  dark: {
+    bg: '#0b1220', card: '#1e293b', group: '#16233b', text: '#e8eef8', muted: '#a5b4cc',
+    accent: '#38bdf8', border: '#334155', edge: '#64748b', hot: '#fbbf24', hotText: '#fde68a'
+  }
+};
+
+const svg = document.getElementById('diagram');
+const state = { theme: 'light', route: '', search: '', selected: 'orchestrator' };
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function nodeById(id) { return NODES.find((n) => n.id === id); }
+
+function edgeGeometry(a, b) {
+  const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+  const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  if (Math.abs(ac.y - bc.y) < 100) {
+    const right = bc.x > ac.x;
+    const sx = right ? a.x + a.w : a.x;
+    const tx = right ? b.x : b.x + b.w;
+    const mid = (sx + tx) / 2;
+    return {
+      d: `M ${sx} ${ac.y} C ${mid} ${ac.y}, ${mid} ${bc.y}, ${tx} ${bc.y}`,
+      lx: mid, ly: (ac.y + bc.y) / 2 - 10, type: 'h'
+    };
+  }
+  const down = bc.y > ac.y;
+  const sy = down ? a.y + a.h : a.y;
+  const ty = down ? b.y : b.y + b.h;
+  const mid = (sy + ty) / 2;
+  return {
+    d: `M ${ac.x} ${sy} C ${ac.x} ${mid}, ${bc.x} ${mid}, ${bc.x} ${ty}`,
+    lx: (ac.x + bc.x) / 2 + 10, ly: mid, type: 'v'
+  };
+}
+
+function matchesSearch(node) {
+  if (!state.search) return false;
+  return (node.label + ' ' + node.sub + ' ' + node.kind + ' ' + node.desc).toLowerCase().includes(state.search);
+}
+
+function render() {
+  const p = PALETTES[state.theme];
+  const route = state.route ? ROUTES[state.route] : null;
+  const routeNodes = route ? new Set(route.nodes) : null;
+  const routeEdges = route ? new Set(route.edges) : null;
+  const found = state.search ? new Set(NODES.filter(matchesSearch).map((n) => n.id)) : null;
+
+  const nodeState = (n) => {
+    if (found && !found.has(n.id)) return 'dim';
+    if (routeNodes && !routeNodes.has(n.id)) return 'dim';
+    if ((found && found.has(n.id)) || (routeNodes && routeNodes.has(n.id))) return 'hot';
+    if (state.selected === n.id) return 'selected';
+    return 'normal';
+  };
+
+  const edgeState = (e) => {
+    if (routeEdges && !routeEdges.has(e.id)) return 'dim';
+    if (found && !found.has(e.from) && !found.has(e.to)) return 'dim';
+    if (routeEdges && routeEdges.has(e.id)) return 'hot';
+    if (found && (found.has(e.from) || found.has(e.to))) return 'hot';
+    return 'normal';
+  };
+
+  let html = `<defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="${p.edge}"/>
+    </marker>
+    <marker id="arrow-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="${p.hot}"/>
+    </marker>
+  </defs>`;
+
+  html += `<rect x="0" y="0" width="1600" height="1160" fill="${p.bg}" rx="12"/>`;
+  html += `<text x="70" y="55" font-size="25" font-weight="700" fill="${p.text}">SmartKB 系统架构总览</text>`;
+  html += `<text x="70" y="82" font-size="13" fill="${p.muted}">Vue 3 + ASP.NET Core 10 + Application / AI 分层 + PostgreSQL 17 / pgvector + 外部 LLM</text>`;
+  html += `<rect x="1360" y="32" width="190" height="30" rx="15" fill="${p.group}" stroke="${p.border}"/>`;
+  html += `<text x="1455" y="52" font-size="12" text-anchor="middle" fill="${p.accent}" font-weight="600">ARCHIFY GENERATED</text>`;
+
+  GROUPS.forEach((g) => {
+    html += `<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="14" fill="${p.group}" stroke="${p.border}" stroke-width="1"/>`;
+    html += `<text x="${g.x + 18}" y="${g.y + 24}" font-size="13" font-weight="600" fill="${p.muted}">${esc(g.label)}</text>`;
+  });
+
+  EDGES.forEach((e) => {
+    const a = nodeById(e.from);
+    const b = nodeById(e.to);
+    const geo = edgeGeometry(a, b);
+    const st = edgeState(e);
+    const opacity = st === 'dim' ? 0.1 : st === 'hot' ? 1 : 0.55;
+    const stroke = st === 'hot' ? p.hot : p.edge;
+    const width = st === 'hot' ? 2.6 : 1.4;
+    const dash = e.dashed ? ' stroke-dasharray="6 5"' : '';
+    html += `<path d="${geo.d}" fill="none" stroke="${stroke}" stroke-width="${width}" opacity="${opacity}" marker-end="url(#${st === 'hot' ? 'arrow-hot' : 'arrow'})"${dash}/>`;
+    html += `<text x="${geo.lx}" y="${geo.ly}" font-size="10.5" text-anchor="middle" fill="${st === 'hot' ? p.hotText : p.muted}" opacity="${st === 'dim' ? 0.12 : 0.95}" stroke="${p.bg}" stroke-width="3" paint-order="stroke">${esc(e.label)}</text>`;
+  });
+
+  NODES.forEach((n) => {
+    const st = nodeState(n);
+    const opacity = st === 'dim' ? 0.16 : 1;
+    const stroke = st === 'hot' ? p.hot : st === 'selected' ? p.accent : p.border;
+    const width = st === 'hot' || st === 'selected' ? 3 : 1.5;
+    html += `<g data-node="${n.id}" opacity="${opacity}" style="cursor:pointer">
+      <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="10" fill="${p.card}" stroke="${stroke}" stroke-width="${width}"/>
+      <text x="${n.x + 14}" y="${n.y + 34}" font-size="14" font-weight="700" fill="${p.text}">${esc(n.label)}</text>
+      <text x="${n.x + 14}" y="${n.y + 56}" font-size="11" fill="${p.muted}">${esc(n.sub)}</text>
+    </g>`;
+  });
+
+  const ly = 1112;
+  html += `<rect x="70" y="${ly - 18}" width="1460" height="44" rx="9" fill="${p.card}" stroke="${p.border}"/>`;
+  html += `<line x1="92" y1="${ly + 4}" x2="132" y2="${ly + 4}" stroke="${p.edge}" stroke-width="2"/>`;
+  html += `<text x="140" y="${ly + 8}" font-size="12" fill="${p.muted}">默认链路</text>`;
+  html += `<line x1="250" y1="${ly + 4}" x2="290" y2="${ly + 4}" stroke="${p.hot}" stroke-width="3"/>`;
+  html += `<text x="298" y="${ly + 8}" font-size="12" fill="${p.text}">高亮 / 追踪链路</text>`;
+  html += `<line x1="460" y1="${ly + 4}" x2="500" y2="${ly + 4}" stroke="${p.edge}" stroke-width="2" stroke-dasharray="6 5"/>`;
+  html += `<text x="508" y="${ly + 8}" font-size="12" fill="${p.muted}">依赖倒置 / 配置 Provider</text>`;
+  html += `<text x="1280" y="${ly + 8}" font-size="12" fill="${p.muted}" text-anchor="end">点击节点查看源码位置</text>`;
+
+  svg.innerHTML = html;
+}
+
+function updateInspector() {
+  const n = nodeById(state.selected);
+  if (!n) return;
+  document.getElementById('detailTitle').textContent = n.label;
+  document.getElementById('detailKind').textContent = n.kind + ' · ' + n.sub;
+  document.getElementById('detailDesc').textContent = n.desc;
+  document.getElementById('detailSources').innerHTML = n.sources.map((s) => `<li>${esc(s)}</li>`).join('');
+}
+
+function serializeSvg() {
+  const clone = svg.cloneNode(true);
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', '1600');
+  clone.setAttribute('height', '1160');
+  return new XMLSerializer().serializeToString(clone);
+}
+
+function downloadBlob(filename, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  state.search = e.target.value.trim().toLowerCase();
+  render();
+});
+
+document.getElementById('routeSelect').addEventListener('change', (e) => {
+  state.route = e.target.value;
+  render();
+});
+
+document.getElementById('traceBtn').addEventListener('click', () => {
+  if (!state.route) {
+    state.route = 'qa';
+    document.getElementById('routeSelect').value = 'qa';
+  }
+  render();
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  state.search = '';
+  state.route = '';
+  document.getElementById('searchInput').value = '';
+  document.getElementById('routeSelect').value = '';
+  render();
+});
+
+document.getElementById('themeBtn').addEventListener('click', () => {
+  state.theme = state.theme === 'light' ? 'dark' : 'light';
+  document.body.setAttribute('data-theme', state.theme);
+  render();
+});
+
+document.getElementById('svgBtn').addEventListener('click', () => {
+  downloadBlob('smartkb-architecture.svg', new Blob([serializeSvg()], { type: 'image/svg+xml;charset=utf-8' }));
+});
+
+document.getElementById('pngBtn').addEventListener('click', () => {
+  const blob = new Blob([serializeSvg()], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3200;
+    canvas.height = 2320;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    canvas.toBlob((png) => {
+      if (png) downloadBlob('smartkb-architecture.png', png);
+    }, 'image/png');
+  };
+  img.onerror = () => URL.revokeObjectURL(url);
+  img.src = url;
+});
+
+svg.addEventListener('click', (e) => {
+  const group = e.target.closest('[data-node]');
+  if (!group) return;
+  state.selected = group.getAttribute('data-node');
+  updateInspector();
+  render();
+});
+
+render();
+updateInspector();
+</script>
+</body>
+</html>

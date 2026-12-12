@@ -209,7 +209,7 @@ static class Release
                 if (name.Equals(".env", StringComparison.OrdinalIgnoreCase) ||
                     (name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase) &&
                      !name.Equals(".env.example", StringComparison.OrdinalIgnoreCase)) ||
-                    new[] { ".user", ".suo", ".bat", ".tar.gz", ".dump", ".log", ".tmp" }
+                    new[] { ".user", ".suo", ".bat", ".tar.gz", ".dump", ".log", ".tmp", ".md" }
                         .Any(suffix => name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 File.Copy(entry.FullName, Path.Combine(destination, name));

@@ -1,10 +1,10 @@
 # SmartKB 企业知识库智能问答系统
 
-![SmartKB](docs/banner.svg)
+![SmartKB](docs/assets/banner.svg)
 
 可私有化交付的企业知识库智能问答系统：上传文档、配置字段与权限，提供带出处的智能问答与 Excel 台账查询。基于 .NET 10 + Microsoft Agent Framework + PostgreSQL（pgvector）构建，前端使用 Vue 3.5.43，包管理统一使用 pnpm 12.23.0。
 
-> API 启动时自动应用 EF Core 迁移并初始化角色与管理员。部署细节见 [部署文档](docs/部署文档.md)，更新部署见 [重新发布手册](docs/重新发布手册.md)；测试结果以当前版本执行 `dotnet test SmartKB.slnx` 的输出为准。
+> API 启动时自动应用 EF Core 迁移并初始化角色与管理员。部署细节见 [部署文档](deploy/部署文档.md)，更新部署见 [重新发布手册](deploy/重新发布手册.md)；测试结果以当前版本执行 `dotnet test SmartKB.slnx` 的输出为准。
 
 ## 功能特性
 
@@ -179,7 +179,7 @@ dotnet run --file deploy/publish.cs -- --package-only # 仅生成源码包，不
 
 脚本从自身所在的 `deploy/` 目录定位仓库根目录；从其他目录运行时，请传入 `publish.cs` 的实际路径。`SMARTKB_PROJECT` 可覆盖源码根目录，`SMARTKB_PKG` 可覆盖部署包路径，默认输出到系统临时目录中的 `SmartKB-deploy.tar.gz`。命令行支持 `--project-root`、`--package` 和 `--host` 覆盖配置，且无需按键退出。
 
-正式发布会先构建 Release 解决方案，再打包、上传、备份远端 `.env` 与数据库、替换源码并重建指定服务。部署包排除实际 `.env`、测试、文档及构建产物，保留 `deploy/.env.example` 与构建配置。`--dry-run` 仅预览，不构建解决方案或连接服务器（.NET CLI 仍会编译发布工具本身）；`--package-only` 仅生成源码包。支持 `DRYRUN=1` 预览、`--skip-db-backup` 或 `SKIP_DB_BACKUP=1` 跳过数据库备份。详见 [重新发布手册](docs/重新发布手册.md)。
+正式发布会先构建 Release 解决方案，再打包、上传、备份远端 `.env` 与数据库、替换源码并重建指定服务。部署包排除实际 `.env`、测试、文档及构建产物，保留 `deploy/.env.example` 与构建配置。`--dry-run` 仅预览，不构建解决方案或连接服务器（.NET CLI 仍会编译发布工具本身）；`--package-only` 仅生成源码包。支持 `DRYRUN=1` 预览、`--skip-db-backup` 或 `SKIP_DB_BACKUP=1` 跳过数据库备份。详见 [重新发布手册](deploy/重新发布手册.md)。
 
 ## 核心设计
 
@@ -302,8 +302,10 @@ SmartKB/
 │  ├─ package.json             pnpm 12.23.0 版本声明与安装检查
 │  ├─ pnpm-lock.yaml           前端依赖锁文件
 │  └─ pnpm-workspace.yaml      允许 esbuild / vue-demi 执行构建脚本
-├─ deploy/                     docker-compose.yaml / .env.example / publish.cs（部署配置与发布脚本）
-└─ docs/                       部署文档、重新发布手册、项目横幅
+├─ deploy/                     docker-compose.yaml / .env.example / publish.cs / 部署文档 / 重新发布手册
+└─ docs/                       文档
+   ├─ design/                  架构图 architecture.html
+   └─ assets/                  项目横幅 banner.svg
 ```
 
 前端管理后台（`web/src/components/`）：`UsersPanel` 用户 · `RolesPanel` 角色 · `KbPanel` 知识库（文档上传/状态/字段 schema/库授权/文档授权）· `ToolsPanel` 工具注册表（参数/模板/试运行/调用授权/知识库范围）· `SettingsPanel` RAG 与模型配置 · `UsagePanel` AI 观测 · `AuditPanel` 审计日志。后四个入口仅管理员可见（服务端同样强制）。
@@ -325,8 +327,8 @@ dotnet test SmartKB.slnx --collect:"XPlat Code Coverage"
 ## 文档与边界
 
 - [Aspire 开发与部署](hosting/README.md) — 统一启动、参数、存储、Compose 发布与宿主测试
-- [部署文档](docs/部署文档.md) — 生产部署、配置项、常见问题
-- [重新发布手册](docs/重新发布手册.md) + [发布工具](deploy/publish.cs) — 重新发布流程与命令
+- [部署文档](deploy/部署文档.md) — 生产部署、配置项、常见问题
+- [重新发布手册](deploy/重新发布手册.md) + [发布工具](deploy/publish.cs) — 重新发布流程与命令
 - [部署环境变量示例](deploy/.env.example) + [Compose 配置](deploy/docker-compose.yaml) — 环境变量与容器配置
 - [前端依赖声明](web/package.json) + [NuGet 中央版本](Directory.Packages.props) — 依赖版本依据
 
