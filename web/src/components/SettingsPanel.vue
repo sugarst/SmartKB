@@ -456,8 +456,9 @@ onBeforeUnmount(() => clearInterval(rebuildPoll))
 .runtime-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .runtime-card-head h5 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
 .runtime-card-head h5 .el-icon { color: var(--el-color-primary); font-size: 18px; }
-.runtime-model-name { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-.runtime-model-name > strong { font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+.runtime-model-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; margin-bottom: 14px; }
+.runtime-model-name > strong { min-width: 0; font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+.runtime-model-name > .runtime-status-tag { justify-self: end; align-self: start; white-space: nowrap; }
 .runtime-status-tag { height: 24px; padding: 0 8px; font-weight: 600;
   color: var(--runtime-tag-color, var(--el-text-color-regular));
   background-color: var(--runtime-tag-bg, var(--el-fill-color-light));
@@ -539,6 +540,8 @@ onBeforeUnmount(() => clearInterval(rebuildPoll))
   .runtime-parameter-group + .runtime-parameter-group { border-left: 0; border-top: 1px solid var(--el-border-color-lighter); margin: 12px 0 0; padding: 12px 0 0; }
 }
 @container (max-width: 480px) {
+  .runtime-model-name { grid-template-columns: minmax(0, 1fr); }
+  .runtime-model-name > .runtime-status-tag { justify-self: start; }
   .actions .el-button { flex: 1 1 100%; }
 }
 </style>
